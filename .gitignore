@@ -1,0 +1,17 @@
+node_modules/
+dist/
+release/
+dist-release/
+out/
+out-apk/
+*.exe
+*.7z
+*.asar
+.DS_Store
+bundled-plugins/
+test-plugins/
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/public/
+android/local.properties

@@ -1,0 +1,14 @@
+{
+  "appId": "com.coda.studio.android",
+  "appName": "Coda Studio",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#0d0d12",
+    "webContentsDebuggingEnabled": true
+  }
+}

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none'"
+    />
+    <title>Coda · YouTube 画中画</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #15161b;
+        color: #fafafa;
+        overflow: hidden;
+        font:
+          600 14px 'Segoe UI',
+          sans-serif;
+        user-select: none;
+      }
+      header {
+        position: absolute;
+        inset: 5px 6px auto;
+        height: 30px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        app-region: drag;
+        padding-left: 7px;
+      }
+      b {
+        font-size: 14px;
+        margin-right: auto;
+        letter-spacing: -0.25px;
+      }
+      span {
+        width: 22px;
+        height: 15px;
+        background: #ff0033;
+        border-radius: 5px;
+        display: grid;
+        place-items: center;
+      }
+      span:before {
+        content: '';
+        border: 4px solid transparent;
+        border-left: 7px solid white;
+        margin-left: 6px;
+      }
+      button {
+        width: 29px;
+        height: 27px;
+        border-radius: 8px;
+        display: grid;
+        place-items: center;
+        color: #dddde4;
+        border: none;
+        background: transparent;
+        app-region: no-drag;
+        cursor: pointer;
+      }
+      button:hover,
+      button[aria-pressed='true'] {
+        background: #ffffff19;
+        color: white;
+      }
+      #close:hover {
+        background: #dc354c;
+      }
+      svg {
+        width: 16px;
+        height: 16px;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        fill: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span></span><b>YouTube</b>
+      <button id="pin" title="本次置顶" aria-label="置顶">
+        <svg viewBox="0 0 24 24"><path d="M15 3l6 6-3 1-4 5v4L5 10h4l5-4zM9 15l-6 6" /></svg>
+      </button>
+      <button id="restore" title="返回 Coda" aria-label="返回 Coda">
+        <svg viewBox="0 0 24 24"><path d="M10 4H4v6M4 4l7 7M14 20h6v-6m0 6-7-7" /></svg>
+      </button>
+      <button id="close" title="停止并关闭" aria-label="停止并关闭">
+        <svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19L19 5" /></svg>
+      </button>
+    </header>
+  </body>
+</html>

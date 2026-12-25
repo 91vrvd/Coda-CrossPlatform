@@ -1,0 +1,91 @@
+{
+  "name": "coda-studio-crossplatform",
+  "productName": "Coda Studio",
+  "version": "0.2.2",
+  "description": "Coda Studio for Windows 10/11 & Android — Multi-platform music player with Coda Plugin SDK v1, LX custom sources, real-time Studio DSP/EQ, independent pitch & speed tuning, HD MV cinema, Driving Mode, Audio Recognition, LAN Sync, and Desktop Lyrics.",
+  "author": "Coda Studio Contributors (Upstream: Wow-CaiCai/Coda & 91vrvd/Coda)",
+  "license": "AGPL-3.0-or-later",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "start": "electron .",
+    "pack:win": "npm run build && electron-builder --win nsis portable --x64",
+    "pack:win:arm64": "npm run build && electron-builder --win nsis portable --arm64",
+    "pack:dir": "npm run build && electron-builder --dir",
+    "cap:sync": "npm run build && npx cap sync android",
+    "android:debug": "npm run cap:sync && cd android && ./gradlew assembleDebug",
+    "android:release": "npm run cap:sync && cd android && ./gradlew assembleRelease",
+    "check:electron": "node -e \"const fs=require('fs'),cp=require('child_process'); for(const f of fs.readdirSync('dist-electron').filter(x=>x.endsWith('.js'))) cp.execFileSync(process.execPath,['--check','dist-electron/'+f],{stdio:'inherit'}); console.log('All Electron modules syntax-checked OK');\""
+  },
+  "dependencies": {
+    "@capacitor/app": "^6.0.2",
+    "@capacitor/clipboard": "^6.0.2",
+    "@capacitor/core": "^6.2.4",
+    "@capacitor/status-bar": "^6.0.2",
+    "adm-zip": "^0.5.16",
+    "crypto-js": "^4.2.0",
+    "jszip": "^3.10.1",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/cli": "^6.2.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "45.8.2",
+    "electron-builder": "^26.18.0",
+    "vite": "^6.3.5"
+  },
+  "build": {
+    "appId": "com.coda.studio.windows",
+    "productName": "Coda Studio",
+    "copyright": "Copyright © Coda Studio Contributors (AGPL-3.0-or-later)",
+    "asar": true,
+    "asarUnpack": [
+      "dist-electron/audioMeta.js",
+      "dist-electron/localScannerWorker.js"
+    ],
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "LICENSE",
+      "COPYING",
+      "ThirdPartyNotices/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "public/icon.png",
+      "artifactName": "Coda-Studio-${version}-win-${arch}-${ext}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "artifactName": "Coda-Studio-${version}-win-${arch}-Setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "Coda-Studio-${version}-win-${arch}-Portable.${ext}"
+    },
+    "directories": {
+      "output": "release"
+    }
+  }
+}

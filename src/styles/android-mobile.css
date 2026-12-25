@@ -1,0 +1,230 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Remote Announcement Modal + Android / Mobile Responsive Styles */
+
+/* ---- Remote Announcement Modal (Windows & Android) ---- */
+.coda-announcement-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(8, 8, 14, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.coda-announcement-card {
+  width: min(100%, 460px);
+  max-height: 82vh;
+  overflow-y: auto;
+  border-radius: 20px;
+  background: var(--surface-elevated, #1b1c24);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  padding: 20px 22px;
+  color: var(--text, #f5f5f7);
+}
+
+.coda-announcement-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.coda-announcement-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(250, 36, 60, 0.16);
+  color: var(--accent, #fa243c);
+}
+
+.coda-announcement-close {
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-sec, #a1a1aa);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.coda-announcement-title {
+  margin: 0 0 12px;
+  font-size: 18px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+.coda-announcement-body {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text-sec, #d1d5db);
+  margin-bottom: 18px;
+}
+
+.coda-announcement-line {
+  margin: 0 0 4px;
+}
+
+.coda-announcement-gap {
+  margin: 0;
+  height: 8px;
+}
+
+.coda-announcement-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.coda-announcement-btn {
+  width: 100%;
+  min-height: 40px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.coda-announcement-btn:active {
+  transform: scale(0.98);
+}
+
+.coda-announcement-btn.primary {
+  background: var(--accent, #fa243c);
+  color: #ffffff;
+}
+
+.coda-announcement-btn.secondary {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--text, #f5f5f7);
+}
+
+.coda-announcement-btn.subtle {
+  background: transparent;
+  color: var(--text-sec, #9ca3af);
+  min-height: 34px;
+}
+
+/* ---- Android & Mobile Touch Responsive Layout ---- */
+.coda-mobile-tabbar {
+  display: none;
+}
+
+body.platform-android,
+body.platform-mobile {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+@media (max-width: 860px) {
+  body.platform-android .titlebar-window-controls,
+  body.platform-mobile .titlebar-window-controls,
+  body.platform-android .win-controls,
+  body.platform-mobile .win-controls,
+  body.platform-android .sidebar,
+  body.platform-mobile .sidebar {
+    display: none !important;
+  }
+
+  body.platform-android .titlebar,
+  body.platform-mobile .titlebar {
+    padding-top: env(safe-area-inset-top, 0px);
+    height: calc(48px + env(safe-area-inset-top, 0px)) !important;
+    min-height: calc(48px + env(safe-area-inset-top, 0px)) !important;
+    -webkit-app-region: no-drag;
+  }
+
+  body.platform-android .app-body,
+  body.platform-mobile .app-body {
+    flex-direction: column !important;
+    width: 100% !important;
+  }
+
+  body.platform-android .main-content,
+  body.platform-mobile .main-content {
+    width: 100% !important;
+    padding: 12px 14px calc(136px + env(safe-area-inset-bottom, 0px)) !important;
+    overflow-x: hidden !important;
+  }
+
+  /* Lift mini player bar neatly above the 5-tab mobile bottom bar */
+  body.platform-android .player-bar,
+  body.platform-mobile .player-bar {
+    position: fixed !important;
+    left: 10px !important;
+    right: 10px !important;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
+    height: 58px !important;
+    border-radius: 16px !important;
+    padding: 6px 12px !important;
+    z-index: 60 !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42) !important;
+  }
+
+  .coda-mobile-tabbar {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 70;
+    height: calc(58px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 6px env(safe-area-inset-bottom, 0px);
+    background: rgba(16, 17, 24, 0.94);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    justify-content: space-around;
+    align-items: center;
+  }
+
+  .coda-mobile-tab {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border: none;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.56);
+    font-size: 11px;
+    min-height: 46px;
+    cursor: pointer;
+  }
+
+  .coda-mobile-tab.active {
+    color: var(--accent, #fa243c);
+    font-weight: 600;
+  }
+
+  .coda-mobile-tab-icon {
+    font-size: 18px;
+    line-height: 1;
+  }
+
+  /* Responsive cards & grids for phone screens */
+  body.platform-android .card-grid,
+  body.platform-mobile .card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+  }
+
+  body.platform-android .now-playing-overlay,
+  body.platform-mobile .now-playing-overlay {
+    padding-top: env(safe-area-inset-top, 12px) !important;
+    padding-bottom: env(safe-area-inset-bottom, 12px) !important;
+  }
+}
