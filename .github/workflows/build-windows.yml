@@ -3,8 +3,6 @@ name: Build Windows 10/11 Installer & Portable
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
     tags:
       - 'v*'
 

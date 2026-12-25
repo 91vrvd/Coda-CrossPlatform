@@ -1,7 +1,8 @@
 # Coda Studio Cross-Platform（Windows 10/11 & Android 8.0+）
 
 > 基于开源项目 [Wow-CaiCai/Coda](https://github.com/Wow-CaiCai/Coda) 与 [91vrvd/Coda](https://github.com/91vrvd/Coda) 衍生构建的跨平台音乐客户端，遵循 **AGPL-3.0-or-later** 开源协议。
-> **声明**：本仓库不包含任何内置第三方商业音源或盗版脚本，所有插件与自定义音源均由用户自行按需导入。
+> - **macOS / iOS 原生 SwiftUI 版**：请前往主仓 **[91vrvd/Coda](https://github.com/91vrvd/Coda)**（两仓独立维护，公告与发版同步更新，详见 [DUAL_REPO_SYNC.md](DUAL_REPO_SYNC.md)）。
+> - **合规声明**：本仓库不包含任何内置第三方商业音源或盗版脚本，所有插件与自定义音源均由用户自行按需导入。
 
 ## 核心能力（与 Mac / iOS 增强版高度对齐）
 
