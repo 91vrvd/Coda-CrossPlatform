@@ -3,7 +3,11 @@ import React, { useEffect } from 'react';
 import { CodaAppRoot, bindCodaWindowVisibility, useCodaStore } from './legacy/codaApp.js';
 import RemoteAnnouncementModal from './features/RemoteAnnouncementModal.jsx';
 import MobileBottomNav from './features/MobileBottomNav.jsx';
+import CrashReportModal, { CrashErrorBoundary } from './features/CrashReportModal.jsx';
+import ListenTogetherModal from './features/ListenTogetherModal.jsx';
 import { detectPlatform } from './platform/detect.js';
+
+const APP_VERSION = '0.3.0';
 
 export default function AppRoot() {
   useEffect(() => {
@@ -38,11 +42,15 @@ export default function AppRoot() {
     };
   }, []);
 
+  const toast = useCodaStore((s) => s.toast);
+
   return (
-    <>
+    <CrashErrorBoundary appVersion={APP_VERSION}>
       <CodaAppRoot />
       <MobileBottomNav />
+      <ListenTogetherModal />
+      <CrashReportModal appVersion={APP_VERSION} onToast={(msg) => toast?.(msg)} />
       <RemoteAnnouncementModal />
-    </>
+    </CrashErrorBoundary>
   );
 }

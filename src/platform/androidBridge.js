@@ -407,8 +407,69 @@ export function installAndroidBridgeIfNeeded() {
     relinkTrackFile: async () => false,
     previewTagBackfill: async () => [],
     runTagBackfill: async () => ({ updated: 0 }),
-    pickWallpaperFile: async () => null,
-    streamWallpaperPath: async (p) => p || '',
+    pickWallpaperFile: async () => {
+      if (typeof document === 'undefined') return null;
+      return new Promise((resolve) => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*';
+        input.style.display = 'none';
+        let settled = false;
+        const finish = (val) => {
+          if (settled) return;
+          settled = true;
+          input.remove();
+          resolve(val);
+        };
+        input.addEventListener('change', () => {
+          const file = input.files?.[0];
+          if (!file) return finish(null);
+          const reader = new FileReader();
+          reader.onerror = () => finish(null);
+          reader.onload = () => {
+            const rawUrl = typeof reader.result === 'string' ? reader.result : '';
+            if (!rawUrl) return finish(null);
+            const saveAndResolve = (finalUrl) => {
+              try { localStorage.setItem('coda_android_wallpaper_v1', finalUrl); } catch { /* ignore quota */ }
+              finish({ path: file.name || 'wallpaper.jpg', kind: 'image', url: finalUrl });
+            };
+            try {
+              const img = new Image();
+              img.onload = () => {
+                const maxDim = 1920;
+                const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+                const w = Math.max(1, Math.round((img.width || 1) * scale));
+                const h = Math.max(1, Math.round((img.height || 1) * scale));
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return saveAndResolve(rawUrl);
+                ctx.drawImage(img, 0, 0, w, h);
+                saveAndResolve(canvas.toDataURL('image/jpeg', 0.86));
+              };
+              img.onerror = () => saveAndResolve(rawUrl);
+              img.src = rawUrl;
+            } catch {
+              saveAndResolve(rawUrl);
+            }
+          };
+          reader.readAsDataURL(file);
+        });
+        input.addEventListener('cancel', () => finish(null));
+        document.body.appendChild(input);
+        input.click();
+      });
+    },
+    streamWallpaperPath: async (p) => {
+      if (!p) return '';
+      if (/^(data:|blob:|https?:)/i.test(p)) return p;
+      try {
+        return localStorage.getItem('coda_android_wallpaper_v1') || p;
+      } catch {
+        return p;
+      }
+    },
 
     // Transfer history
     listTransfers: () => store.listTransfers(),
