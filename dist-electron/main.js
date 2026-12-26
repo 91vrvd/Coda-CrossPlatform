@@ -1291,13 +1291,19 @@ function registerIpcHandlers() {
     // Hardened Audio Resolution with real HTTP/Magic-byte Probing, Trial Clip Detection & Full Fallback!
     trustedIpc.handle('audio:resolve', async (_e, track, desiredQuality = 'lossless', options) => {
         const mode = options?.preferredMode || 'auto';
+        const globalMode = options?.audioSourceMode === 'official' || options?.audioSourceMode === 'custom'
+            ? options.audioSourceMode
+            : 'auto';
+        const bypassCache = Boolean(options?.bypassCache);
         const excluded = new Set(options?.excludeProviders || []);
+        const allowLxInAuto = globalMode !== 'official';
+        const preferLxInAuto = globalMode === 'custom';
         // 1. Local or Downloaded file (unless user explicitly forces an online source)
         if (mode === 'auto') {
             if (!excluded.has('local') && track.localPath && node_fs_1.default.existsSync(track.localPath)) {
                 const meta = !track.quality || track.quality === 'unknown' ? (0, audioMeta_1.readAudioMetadata)(track.localPath) : null;
                 return {
-                    proxyUrl: audioProxy.registerStream({ localPath: track.localPath }),
+                    proxyUrl: audioProxy.registerStream({ localPath: track.localPath, bypassCache }),
                     quality: track.quality || meta?.quality || 'unknown',
                     qualityDisplay: track.qualityDisplay || meta?.qualityDisplay,
                     bitrate: track.bitrateKbps || meta?.bitrateKbps,
@@ -1310,7 +1316,7 @@ function registerIpcHandlers() {
             if (!excluded.has('downloaded') && track.downloadedPath && node_fs_1.default.existsSync(track.downloadedPath)) {
                 const meta = !track.quality || track.quality === 'unknown' ? (0, audioMeta_1.readAudioMetadata)(track.downloadedPath) : null;
                 return {
-                    proxyUrl: audioProxy.registerStream({ localPath: track.downloadedPath }),
+                    proxyUrl: audioProxy.registerStream({ localPath: track.downloadedPath, bypassCache }),
                     quality: track.quality || meta?.quality || 'unknown',
                     qualityDisplay: track.qualityDisplay || meta?.qualityDisplay,
                     bitrate: track.bitrateKbps || meta?.bitrateKbps,
@@ -1353,6 +1359,7 @@ function registerIpcHandlers() {
                             encryption: res.encryption,
                             mimeType: probe.mimeType,
                             cacheKey: makeCacheKey(targetSourceId, String(songObj?.id || track.id), actualQ, pKey, probe.isLikelyTrial),
+                            bypassCache,
                         }),
                         quality: actualQ,
                         bitrate: res.bitrate,
@@ -1412,57 +1419,84 @@ function registerIpcHandlers() {
                 return { ok: false, reason: '试听片段' };
             return { ok: true, mimeType: pr.mimeType };
         };
-        // Mode A: User pinned a specific LX custom source (`lx:<id>`)
+        const excludedLx = Array.from(excluded).filter((k) => k.startsWith('lx:')).map((k) => k.slice(3));
+        // Mode A: User pinned a specific LX custom source (`lx:<id>`) — STRICT lock (never silently switch!)
         if (mode.startsWith('lx:')) {
             const scriptId = mode.slice(3);
-            const hit = await lxRuntime.resolveFromLX(track.source, songArg, desiredQuality, scriptId, lxValidator);
-            if (hit) {
-                return {
-                    proxyUrl: audioProxy.registerStream({ url: hit.url, encryption: hit.encryption, mimeType: hit.mimeType }),
-                    quality: hit.quality,
-                    mimeType: hit.mimeType,
-                    provider: `自定义音源 · ${hit.scriptName}`,
-                    providerKey: `lx:${hit.scriptId}`,
-                    rawUrl: hit.url,
-                    encryption: hit.encryption,
-                };
+            if (!excluded.has(mode)) {
+                const hit = await lxRuntime.resolveFromLX(track.source, songArg, desiredQuality, scriptId, lxValidator, excludedLx, true, true);
+                if (hit) {
+                    return {
+                        proxyUrl: audioProxy.registerStream({ url: hit.url, encryption: hit.encryption, mimeType: hit.mimeType, bypassCache }),
+                        quality: hit.quality,
+                        mimeType: hit.mimeType,
+                        provider: `自定义音源 · ${hit.scriptName}`,
+                        providerKey: `lx:${hit.scriptId}`,
+                        rawUrl: hit.url,
+                        encryption: hit.encryption,
+                    };
+                }
             }
+            throw new Error('所选自定义音源当前不可用（已锁定此音源，未自动切换）');
         }
-        // Mode B: User pinned a specific playback platform (`platform:<sourceId>`)
+        // Mode B: User pinned a specific playback platform (`platform:<sourceId>`) — STRICT lock
         if (mode.startsWith('platform:')) {
             const targetSid = mode.slice(9);
             if (targetSid === track.source) {
                 const direct = await tryPluginDirect(track.source, songArg, `${track.source} 官方直连`);
                 if (direct)
                     return direct;
+                if (allowLxInAuto) {
+                    const lxSame = await lxRuntime.resolveFromLX(track.source, songArg, desiredQuality, undefined, lxValidator, excludedLx);
+                    if (lxSame) {
+                        return {
+                            proxyUrl: audioProxy.registerStream({ url: lxSame.url, encryption: lxSame.encryption, mimeType: lxSame.mimeType, bypassCache }),
+                            quality: lxSame.quality,
+                            mimeType: lxSame.mimeType,
+                            provider: `${track.source} · ${lxSame.scriptName}`,
+                            providerKey: `lx:${lxSame.scriptId}`,
+                            rawUrl: lxSame.url,
+                            encryption: lxSame.encryption,
+                        };
+                    }
+                }
             }
             else if (pluginHost.hasCapability(targetSid, 'search@1', 'searchSongs')) {
                 try {
                     const page = await pluginHost.invoke(targetSid, 'search@1', 'searchSongs', [`${track.title} ${track.artists}`.trim(), 5, 0]);
-                    const best = (0, trackMatch_1.matchTrack)(track, page?.items);
+                    let best = (0, trackMatch_1.matchTrack)(track, page?.items);
+                    if (!best) {
+                        const fallbackQuery = (0, trackMatch_1.buildArtistAlbumFallbackQuery)(track);
+                        if (fallbackQuery) {
+                            const fbPage = await pluginHost.invoke(targetSid, 'search@1', 'searchSongs', [fallbackQuery, 8, 0]);
+                            best = (0, trackMatch_1.matchTrack)(track, fbPage?.items);
+                        }
+                    }
                     if (best) {
                         const direct = await tryPluginDirect(targetSid, best, `${targetSid} 跨平台直连`);
                         if (direct)
                             return direct;
-                        const altTrack = {
-                            id: String(best.id),
-                            title: String(best.title || track.title),
-                            artists: Array.isArray(best.artists) ? best.artists.map((a) => a.name).join('、') : String(best.artists || ''),
-                            album: typeof best.album === 'string' ? best.album : best.album?.name || '',
-                            durationMs: best.durationMs,
-                            data: best.data,
-                        };
-                        const lxAlt = await lxRuntime.resolveFromLX(targetSid, altTrack, desiredQuality, undefined, lxValidator);
-                        if (lxAlt) {
-                            return {
-                                proxyUrl: audioProxy.registerStream({ url: lxAlt.url, encryption: lxAlt.encryption, mimeType: lxAlt.mimeType }),
-                                quality: lxAlt.quality,
-                                mimeType: lxAlt.mimeType,
-                                provider: `${targetSid} · ${lxAlt.scriptName}`,
-                                providerKey: `lx:${lxAlt.scriptId}`,
-                                rawUrl: lxAlt.url,
-                                encryption: lxAlt.encryption,
+                        if (allowLxInAuto) {
+                            const altTrack = {
+                                id: String(best.id),
+                                title: String(best.title || track.title),
+                                artists: Array.isArray(best.artists) ? best.artists.map((a) => a.name).join('、') : String(best.artists || ''),
+                                album: typeof best.album === 'string' ? best.album : best.album?.name || '',
+                                durationMs: best.durationMs,
+                                data: best.data,
                             };
+                            const lxAlt = await lxRuntime.resolveFromLX(targetSid, altTrack, desiredQuality, undefined, lxValidator, excludedLx);
+                            if (lxAlt) {
+                                return {
+                                    proxyUrl: audioProxy.registerStream({ url: lxAlt.url, encryption: lxAlt.encryption, mimeType: lxAlt.mimeType, bypassCache }),
+                                    quality: lxAlt.quality,
+                                    mimeType: lxAlt.mimeType,
+                                    provider: `${targetSid} · ${lxAlt.scriptName}`,
+                                    providerKey: `lx:${lxAlt.scriptId}`,
+                                    rawUrl: lxAlt.url,
+                                    encryption: lxAlt.encryption,
+                                };
+                            }
                         }
                     }
                 }
@@ -1470,12 +1504,14 @@ function registerIpcHandlers() {
                     errors.push(`${targetSid}: ${err?.message || err}`);
                 }
             }
+            throw new Error(`所选平台 ${targetSid} 当前不可用（已锁定此平台，未自动切换）`);
         }
-        // Mode C: Force current platform plugin
+        // Mode C: Force current platform plugin — STRICT lock
         if (mode === 'plugin') {
             const direct = await tryPluginDirect(track.source, songArg, `${track.source} 官方直连`);
             if (direct)
                 return direct;
+            throw new Error(`${track.source} 官方直连当前不可用（已锁定官方直连，未自动切换）`);
         }
         // The embedded player supplies no audio stream. On leaving the detail
         // page, use an independent recording only and never recurse into video.
@@ -1510,16 +1546,30 @@ function registerIpcHandlers() {
             })).catch(() => null);
             return Promise.race([search, new Promise(resolve => setTimeout(() => resolve(null), 6500))]);
         }
-        // Mode D: Smart Auto Resolution (with #29 High-Quality Race Guard)
+        // Mode D: Smart Auto Resolution (honors global audioSourceMode: auto | official | custom)
         const preferHQWait = storage.getAll().settings.preferHighQualityWait !== false;
         const desiredRank = (0, lxRuntime_1.qualityTierRank)(desiredQuality);
         let lowerDirectFallback = null;
+        if (preferLxInAuto && allowLxInAuto) {
+            const lxFirst = await lxRuntime.resolveFromLX(track.source, songArg, desiredQuality, undefined, lxValidator, excludedLx, preferHQWait);
+            if (lxFirst) {
+                return {
+                    proxyUrl: audioProxy.registerStream({ url: lxFirst.url, encryption: lxFirst.encryption, mimeType: lxFirst.mimeType, bypassCache }),
+                    quality: lxFirst.quality,
+                    mimeType: lxFirst.mimeType,
+                    provider: `音源 · ${lxFirst.scriptName}`,
+                    providerKey: `lx:${lxFirst.scriptId}`,
+                    rawUrl: lxFirst.url,
+                    encryption: lxFirst.encryption,
+                };
+            }
+        }
         // 1) Try primary platform plugin (probe rejects 403/HTML/broken & holds 30s VIP trial as backup)
         if (mode === 'auto') {
             const direct = await tryPluginDirect(track.source, songArg, `${track.source} 直连`);
             if (direct) {
                 const gotRank = (0, lxRuntime_1.qualityTierRank)(direct.quality);
-                const hasEnabledLx = !(0, youtube_1.isYouTube)(track.source) && lxRuntime.listSources().some((s) => s.enabled && s.loaded);
+                const hasEnabledLx = allowLxInAuto && !(0, youtube_1.isYouTube)(track.source) && lxRuntime.listSources().some((s) => s.enabled && s.loaded);
                 if (preferHQWait && desiredRank >= 4 && gotRank > 0 && gotRank < 4 && hasEnabledLx) {
                     lowerDirectFallback = direct;
                 }
@@ -1533,33 +1583,33 @@ function registerIpcHandlers() {
         if (options?.youtubeDirectOnly && (0, youtube_1.isYouTube)(track.source)) {
             return lowerDirectFallback || null; // Expected hand-off to the visible official player.
         }
-        // 2) Try enabled LX custom sources for current platform with real stream probing & HQ race guard!
-        const excludedLx = Array.from(excluded).filter((k) => k.startsWith('lx:')).map((k) => k.slice(3));
-        const lxHit = await lxRuntime.resolveFromLX(track.source, songArg, desiredQuality, undefined, lxValidator, excludedLx, preferHQWait);
-        if (lxHit) {
-            if (!lowerDirectFallback || (0, lxRuntime_1.qualityTierRank)(lxHit.quality) >= (0, lxRuntime_1.qualityTierRank)(lowerDirectFallback.quality)) {
-                return {
-                    proxyUrl: audioProxy.registerStream({ url: lxHit.url, encryption: lxHit.encryption, mimeType: lxHit.mimeType }),
-                    quality: lxHit.quality,
-                    mimeType: lxHit.mimeType,
-                    provider: `音源 · ${lxHit.scriptName}`,
-                    providerKey: `lx:${lxHit.scriptId}`,
-                    rawUrl: lxHit.url,
-                    encryption: lxHit.encryption,
-                };
+        // 2) Try enabled LX custom sources for current platform (skipped in 'official' mode)
+        if (allowLxInAuto && !preferLxInAuto) {
+            const lxHit = await lxRuntime.resolveFromLX(track.source, songArg, desiredQuality, undefined, lxValidator, excludedLx, preferHQWait);
+            if (lxHit) {
+                if (!lowerDirectFallback || (0, lxRuntime_1.qualityTierRank)(lxHit.quality) >= (0, lxRuntime_1.qualityTierRank)(lowerDirectFallback.quality)) {
+                    return {
+                        proxyUrl: audioProxy.registerStream({ url: lxHit.url, encryption: lxHit.encryption, mimeType: lxHit.mimeType, bypassCache }),
+                        quality: lxHit.quality,
+                        mimeType: lxHit.mimeType,
+                        provider: `音源 · ${lxHit.scriptName}`,
+                        providerKey: `lx:${lxHit.scriptId}`,
+                        rawUrl: lxHit.url,
+                        encryption: lxHit.encryption,
+                    };
+                }
             }
         }
         if (lowerDirectFallback)
             return lowerDirectFallback;
-        // 3) Parallel Cross-platform match fallback (fast search across all other active platforms)
-        const activeSources = pluginHost.listActiveSources().filter((s) => s.id !== track.source);
+        // 3) Parallel Cross-platform match fallback (normal title+artist first; artist+album ONLY on total miss)
+        const searchableSources = pluginHost.listActiveSources()
+            .filter((s) => s.id !== track.source && pluginHost.hasCapability(s.id, 'search@1', 'searchSongs'));
         const query = `${track.title} ${track.artists}`.trim();
-        const searchHits = (await Promise.all(activeSources
-            .filter((alt) => pluginHost.hasCapability(alt.id, 'search@1', 'searchSongs'))
-            .map(async (alt) => {
+        const runCrossSearch = async (searchQuery, limit) => (await Promise.all(searchableSources.map(async (alt) => {
             try {
                 const page = await Promise.race([
-                    pluginHost.invoke(alt.id, 'search@1', 'searchSongs', [query, 5, 0]),
+                    pluginHost.invoke(alt.id, 'search@1', 'searchSongs', [searchQuery, limit, 0]),
                     new Promise((r) => setTimeout(() => r(null), 4000)),
                 ]);
                 const best = (0, trackMatch_1.matchTrack)(track, page?.items);
@@ -1569,6 +1619,13 @@ function registerIpcHandlers() {
                 return null;
             }
         }))).filter(Boolean);
+        let searchHits = await runCrossSearch(query, 5);
+        if (!searchHits.length) {
+            const fallbackQuery = (0, trackMatch_1.buildArtistAlbumFallbackQuery)(track);
+            if (fallbackQuery && fallbackQuery !== query) {
+                searchHits = await runCrossSearch(fallbackQuery, 8);
+            }
+        }
         // Try direct plugins across matched platforms in parallel first
         const firstCrossDirect = await Promise.any(searchHits.map(async ({ alt, best }) => {
             const stream = await tryPluginDirect(alt.id, best, `跨平台 (${alt.shortName})`);
@@ -1578,27 +1635,29 @@ function registerIpcHandlers() {
         })).catch(() => null);
         if (firstCrossDirect)
             return firstCrossDirect;
-        // Try LX racing on matched platforms (NetEase / QQ / KuGou / Bodian)
-        for (const { alt, best } of searchHits) {
-            const altTrack = {
-                id: String(best.id),
-                title: String(best.title || track.title),
-                artists: Array.isArray(best.artists) ? best.artists.map((a) => a.name).join('、') : String(best.artists || ''),
-                album: typeof best.album === 'string' ? best.album : best.album?.name || '',
-                durationMs: best.durationMs,
-                data: best.data,
-            };
-            const lxAlt = await lxRuntime.resolveFromLX(alt.id, altTrack, desiredQuality, undefined, lxValidator, excludedLx);
-            if (lxAlt) {
-                return {
-                    proxyUrl: audioProxy.registerStream({ url: lxAlt.url, encryption: lxAlt.encryption, mimeType: lxAlt.mimeType }),
-                    quality: lxAlt.quality,
-                    mimeType: lxAlt.mimeType,
-                    provider: `跨平台 · ${alt.shortName} · ${lxAlt.scriptName}`,
-                    providerKey: `lx:${lxAlt.scriptId}`,
-                    rawUrl: lxAlt.url,
-                    encryption: lxAlt.encryption,
+        // Try LX racing on matched platforms (skipped in 'official' mode)
+        if (allowLxInAuto) {
+            for (const { alt, best } of searchHits) {
+                const altTrack = {
+                    id: String(best.id),
+                    title: String(best.title || track.title),
+                    artists: Array.isArray(best.artists) ? best.artists.map((a) => a.name).join('、') : String(best.artists || ''),
+                    album: typeof best.album === 'string' ? best.album : best.album?.name || '',
+                    durationMs: best.durationMs,
+                    data: best.data,
                 };
+                const lxAlt = await lxRuntime.resolveFromLX(alt.id, altTrack, desiredQuality, undefined, lxValidator, excludedLx);
+                if (lxAlt) {
+                    return {
+                        proxyUrl: audioProxy.registerStream({ url: lxAlt.url, encryption: lxAlt.encryption, mimeType: lxAlt.mimeType, bypassCache }),
+                        quality: lxAlt.quality,
+                        mimeType: lxAlt.mimeType,
+                        provider: `跨平台 · ${alt.shortName} · ${lxAlt.scriptName}`,
+                        providerKey: `lx:${lxAlt.scriptId}`,
+                        rawUrl: lxAlt.url,
+                        encryption: lxAlt.encryption,
+                    };
+                }
             }
         }
         // 4) If only a preview clip was available anywhere, play that rather than hard-failing

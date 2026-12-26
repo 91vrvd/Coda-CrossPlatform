@@ -737,7 +737,7 @@ class LXRuntimeManager {
             .map((s) => ({ ...s.meta, stats: { ...s.meta.stats } }))
             .sort((a, b) => a.priority - b.priority);
     }
-    async resolveFromLX(codaSourceId, song, desiredQuality = 'lossless', preferredScriptId, validator, excludeScriptIds, preferHighQualityWait = true) {
+    async resolveFromLX(codaSourceId, song, desiredQuality = 'lossless', preferredScriptId, validator, excludeScriptIds, preferHighQualityWait = true, strictPreferred = false) {
         const lxPlatform = CODA_TO_LX_PLATFORM[codaSourceId];
         if (!lxPlatform)
             return null;
@@ -747,6 +747,7 @@ class LXRuntimeManager {
             s.meta.loaded &&
             s.requestHandler &&
             !excluded.has(s.meta.id) &&
+            (!strictPreferred || !preferredScriptId || s.meta.id === preferredScriptId) &&
             s.meta.platforms[lxPlatform]?.actions.includes('musicUrl'))
             .sort((a, b) => {
             if (preferredScriptId) {

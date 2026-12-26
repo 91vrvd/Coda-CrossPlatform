@@ -15,6 +15,7 @@ import {
   resolveTrackMvsAndroid,
 } from './androidCore/mvAndLyricsAndroid.js';
 import { syncWithLanPeer } from './androidCore/lanSyncAndroid.js';
+import { buildArtistAlbumFallbackQuery, matchTrack } from './androidCore/trackMatchShared.js';
 
 function pickFileViaInput(accept, multiple = false) {
   return new Promise((resolve) => {
@@ -35,6 +36,184 @@ function pickFileViaInput(accept, multiple = false) {
     };
     input.click();
   });
+}
+
+export function createAndroidAudioResolver({ pluginHost, lxRuntime, proxyStreamUrl, ensureReady = async () => {} }) {
+  return async function resolveAudio(track, quality = 'lossless', options = {}) {
+    await ensureReady();
+    const mode = options?.preferredMode || 'auto';
+    const globalMode = options?.audioSourceMode === 'official' || options?.audioSourceMode === 'custom'
+      ? options.audioSourceMode
+      : 'auto';
+    const excluded = new Set(options?.excludeProviders || []);
+    const excludeScriptIds = Array.from(excluded).filter((k) => k.startsWith('lx:')).map((k) => k.slice(3));
+    const allowLx = globalMode !== 'official';
+
+    if (mode === 'auto' && !excluded.has('local') && track?.source === 'local' && track.localPath) {
+      const proxyUrl = await proxyStreamUrl(track.localPath);
+      return { url: proxyUrl, rawUrl: track.localPath, proxyUrl, quality: 'lossless', provider: '手机本地', providerKey: 'local', sourceName: '手机本地' };
+    }
+
+    const songArg = {
+      source: track.source,
+      id: track.id,
+      title: track.title,
+      artists: track.artists,
+      album: track.album,
+      durationMs: track.durationMs,
+      fee: track.fee,
+      kind: track.kind,
+      data: track.data,
+    };
+
+    const tryPluginDirect = async (targetSourceId, targetSong, label) => {
+      const pKey = `plugin:${targetSourceId}`;
+      if (excluded.has(pKey)) return null;
+      try {
+        let r = null;
+        if (pluginHost.hasCapability(targetSourceId, 'playback.audio@1', 'getAudioSource')) {
+          r = await pluginHost.invoke(targetSourceId, 'playback.audio@1', 'getAudioSource', [targetSong, quality]);
+        } else if (pluginHost.hasCapability(targetSourceId, 'track', 'stream')) {
+          r = await pluginHost.invoke(targetSourceId, 'track', 'stream', [targetSong.id, quality]);
+        } else {
+          return null;
+        }
+        const rawUrl = typeof r === 'string' ? r : r?.url;
+        if (rawUrl && /^https?:\/\//i.test(rawUrl)) {
+          const proxyUrl = await proxyStreamUrl(rawUrl, r?.headers || {});
+          return {
+            url: rawUrl,
+            rawUrl,
+            proxyUrl,
+            quality: r?.quality || quality,
+            sourceName: targetSourceId,
+            provider: label,
+            providerKey: pKey,
+          };
+        }
+      } catch { /* fall through */ }
+      return null;
+    };
+
+    const tryLx = async (targetSourceId, targetSong, scriptId = null) => {
+      if (!allowLx && !scriptId) return null;
+      const lxRes = await lxRuntime.resolveAudio({ ...targetSong, source: targetSourceId }, quality, { scriptId, excludeScriptIds });
+      if (lxRes?.url && !excluded.has(lxRes.providerKey)) {
+        const proxyUrl = await proxyStreamUrl(lxRes.url);
+        return { ...lxRes, proxyUrl };
+      }
+      return null;
+    };
+
+    const searchCrossPlatform = async (targetSources) => {
+      const query = `${track.title || ''} ${track.artists || ''}`.trim();
+      const runPass = async (q, limit) => {
+        const hits = [];
+        for (const alt of targetSources) {
+          if (!pluginHost.hasCapability(alt.id, 'search@1', 'searchSongs')) continue;
+          try {
+            const page = await pluginHost.invoke(alt.id, 'search@1', 'searchSongs', [q, limit, 0]);
+            const best = matchTrack(track, page?.items);
+            if (best) hits.push({ alt, best });
+          } catch { /* continue */ }
+        }
+        return hits;
+      };
+      let hits = query ? await runPass(query, 5) : [];
+      if (!hits.length) {
+        const fbQuery = buildArtistAlbumFallbackQuery(track);
+        if (fbQuery && fbQuery !== query) {
+          hits = await runPass(fbQuery, 8);
+        }
+      }
+      return hits;
+    };
+
+    // Mode A: pinned LX source (`lx:<id>`) — STRICT lock
+    if (mode.startsWith('lx:')) {
+      if (!excluded.has(mode)) {
+        const hit = await tryLx(track.source, songArg, mode.slice(3));
+        if (hit) return hit;
+      }
+      throw new Error('所选自定义音源当前不可用（已锁定此音源，未自动切换）');
+    }
+    // Mode B: pinned platform (`platform:<id>`) — STRICT lock
+    if (mode.startsWith('platform:')) {
+      const targetSid = mode.slice(9);
+      if (targetSid === track.source) {
+        const direct = await tryPluginDirect(track.source, songArg, `${track.source} 官方直连`);
+        if (direct) return direct;
+        if (allowLx) {
+          const lxSame = await tryLx(track.source, songArg);
+          if (lxSame) return lxSame;
+        }
+      } else {
+        const altObj = pluginHost.listActiveSources().find((s) => s.id === targetSid);
+        if (altObj) {
+          const hits = await searchCrossPlatform([altObj]);
+          if (hits.length) {
+            const { alt, best } = hits[0];
+            const direct = await tryPluginDirect(alt.id, best, `${alt.shortName || alt.id} 跨平台直连`);
+            if (direct) return direct;
+            if (allowLx) {
+              const altTrack = {
+                source: alt.id,
+                id: String(best.id),
+                title: String(best.title || track.title),
+                artists: Array.isArray(best.artists) ? best.artists.map((a) => a.name).join('、') : String(best.artists || ''),
+                album: typeof best.album === 'string' ? best.album : best.album?.name || '',
+                durationMs: best.durationMs,
+                data: best.data,
+              };
+              const lxAlt = await tryLx(alt.id, altTrack);
+              if (lxAlt) return { ...lxAlt, provider: `${alt.shortName || alt.id} · ${lxAlt.scriptName}` };
+            }
+          }
+        }
+      }
+      throw new Error(`所选平台 ${targetSid} 当前不可用（已锁定此平台，未自动切换）`);
+    }
+    // Mode C: force current platform plugin — STRICT lock
+    if (mode === 'plugin') {
+      const direct = await tryPluginDirect(track.source, songArg, `${track.source} 官方直连`);
+      if (direct) return direct;
+      throw new Error(`${track.source} 官方直连当前不可用（已锁定官方直连，未自动切换）`);
+    }
+
+    // Mode D: Smart Auto respecting globalMode (`auto` | `official` | `custom`)
+    if (globalMode === 'custom') {
+      const lxFirst = await tryLx(track.source, songArg);
+      if (lxFirst) return lxFirst;
+    }
+    const primary = await tryPluginDirect(track.source, songArg, `${track.source} 直连`);
+    if (primary) return primary;
+    if (allowLx && globalMode !== 'custom') {
+      const lxHit = await tryLx(track.source, songArg);
+      if (lxHit) return lxHit;
+    }
+    const others = pluginHost.listActiveSources().filter((s) => s.id !== track.source);
+    const hits = await searchCrossPlatform(others);
+    for (const { alt, best } of hits) {
+      const direct = await tryPluginDirect(alt.id, best, `跨平台 (${alt.shortName || alt.id})`);
+      if (direct) return direct;
+    }
+    if (allowLx) {
+      for (const { alt, best } of hits) {
+        const altTrack = {
+          source: alt.id,
+          id: String(best.id),
+          title: String(best.title || track.title),
+          artists: Array.isArray(best.artists) ? best.artists.map((a) => a.name).join('、') : String(best.artists || ''),
+          album: typeof best.album === 'string' ? best.album : best.album?.name || '',
+          durationMs: best.durationMs,
+          data: best.data,
+        };
+        const lxAlt = await tryLx(alt.id, altTrack);
+        if (lxAlt) return { ...lxAlt, provider: `跨平台 · ${alt.shortName || alt.id} · ${lxAlt.scriptName}` };
+      }
+    }
+    throw new Error('未能获取到可用播放地址，请检查插件登录或自定义音源配置');
+  };
 }
 
 export function installAndroidBridgeIfNeeded() {
@@ -260,7 +439,14 @@ export function installAndroidBridgeIfNeeded() {
       }),
 
     // Plugins (Coda Plugin SDK v1)
-    listPlugins: async () => { await initReadyPromise; return pluginHost.listPlugins(); },
+    listPlugins: async () => {
+      await initReadyPromise;
+      return {
+        plugins: pluginHost.listPlugins(),
+        sources: pluginHost.listActiveSources(),
+        bundledAvailable: false,
+      };
+    },
     installPluginFile: async () => {
       const files = await pickFileViaInput('.codaplugin,.zip');
       if (!files.length) return pluginHost.listPlugins();
@@ -321,30 +507,12 @@ export function installAndroidBridgeIfNeeded() {
       { id: 'lossless', label: '无损 FLAC' },
       { id: 'hires', label: 'Hi-Res' },
     ],
-    resolveAudio: async (track, quality = 'lossless', options = {}) => {
-      if (track?.source === 'local' && track.localPath) {
-        const proxyUrl = await proxyStreamUrl(track.localPath);
-        return { url: proxyUrl, proxyUrl, quality: 'lossless', sourceName: '手机本地', provider: 'local' };
-      }
-      // 1. Try installed Coda plugin first unless preferredMode === 'lx'
-      if (options?.preferredMode !== 'lx') {
-        try {
-          const r = await pluginHost.invoke(track.source, 'track', 'stream', [track.id, quality]);
-          const rawUrl = typeof r === 'string' ? r : r?.url;
-          if (rawUrl && /^https?:\/\//i.test(rawUrl)) {
-            const proxyUrl = await proxyStreamUrl(rawUrl, r?.headers || {});
-            return { url: rawUrl, proxyUrl, quality: r?.quality || quality, sourceName: track.source, provider: 'plugin' };
-          }
-        } catch { /* fallback to LX */ }
-      }
-      // 2. Fallback to LX 2.0 custom sources
-      const lxRes = await lxRuntime.resolveAudio(track, quality);
-      if (lxRes?.url) {
-        const proxyUrl = await proxyStreamUrl(lxRes.url);
-        return { ...lxRes, proxyUrl };
-      }
-      throw new Error('未能获取到可用播放地址，请检查插件登录或自定义音源配置');
-    },
+    resolveAudio: createAndroidAudioResolver({
+      pluginHost,
+      lxRuntime,
+      proxyStreamUrl,
+      ensureReady: () => initReadyPromise,
+    }),
     getChorus: (track) => fetchChorusAndroid(track),
     resolveTrackMvs: (track) => resolveTrackMvsAndroid(track),
     proxyMvUrl: (rawUrl, referer) => proxyStreamUrl(rawUrl, referer ? { Referer: referer } : {}),

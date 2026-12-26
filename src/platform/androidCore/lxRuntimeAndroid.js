@@ -234,12 +234,19 @@ export class AndroidLXRuntime {
     return this.listSources();
   }
 
-  async resolveAudio(track, desiredQuality = 'lossless') {
+  async resolveAudio(track, desiredQuality = 'lossless', options = {}) {
     const lxPlat = CODA_TO_LX_PLATFORM[track?.source];
     if (!lxPlat) return null;
+    const scriptId = options?.scriptId || null;
+    const excluded = new Set(options?.excludeScriptIds || []);
     const qualities = CODA_QUALITY_TO_LX[desiredQuality] || ['flac', '320k', '128k'];
     const ordered = [...this.sources.values()]
-      .filter((s) => s.enabled && s.handler && (!Object.keys(s.supportedSources).length || s.supportedSources[lxPlat]))
+      .filter((s) => {
+        if (!s.enabled || !s.handler) return false;
+        if (excluded.has(s.id)) return false;
+        if (scriptId && s.id !== scriptId) return false;
+        return !Object.keys(s.supportedSources).length || Boolean(s.supportedSources[lxPlat]);
+      })
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
     for (const src of ordered) {
@@ -268,7 +275,17 @@ export class AndroidLXRuntime {
             const ms = Date.now() - started;
             src.stats.ok = (src.stats.ok || 0) + 1;
             src.stats.avgMs = src.stats.avgMs ? Math.round(src.stats.avgMs * 0.7 + ms * 0.3) : ms;
-            return { url, quality: q, sourceName: src.name, sourceId: src.id, provider: 'lx' };
+            return {
+              url,
+              rawUrl: url,
+              quality: q,
+              sourceName: src.name,
+              sourceId: src.id,
+              scriptId: src.id,
+              scriptName: src.name,
+              provider: `自定义音源 · ${src.name}`,
+              providerKey: `lx:${src.id}`,
+            };
           }
         } catch {
           src.stats.fail = (src.stats.fail || 0) + 1;

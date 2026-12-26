@@ -131,7 +131,11 @@ function rsaEncrypt(data, publicKey, opts = {}) {
 
 function describeSourceDef(def) {
   const capabilities = {};
-  for (const cap of ['auth', 'browse', 'search', 'track', 'playlist', 'album', 'artist', 'lyrics', 'comments', 'library', 'cloud', 'user']) {
+  const keys = new Set([
+    'auth', 'browse', 'search', 'track', 'playlist', 'album', 'artist', 'lyrics', 'comments', 'library', 'cloud', 'user',
+    ...(def && typeof def === 'object' ? Object.keys(def).filter((k) => k.includes('@')) : []),
+  ]);
+  for (const cap of keys) {
     if (def && typeof def[cap] === 'object' && def[cap] !== null) {
       capabilities[cap] = Object.keys(def[cap]).filter((k) => typeof def[cap][k] === 'function');
     }
@@ -416,10 +420,59 @@ export class AndroidPluginHost {
     }));
   }
 
+  listActiveSources() {
+    const out = [];
+    for (const p of this.plugins.values()) {
+      if (!p.enabled || p.error) continue;
+      const manifestSources = Array.isArray(p.manifest?.sources) ? p.manifest.sources : [];
+      const pick = (t, fallback) => (typeof t === 'string' ? t : t?.['zh-Hans'] || t?.en || Object.values(t || {})[0] || fallback);
+      if (manifestSources.length > 0) {
+        for (const sm of manifestSources) {
+          const desc = p.sourceDescriptors.get(sm.id);
+          if (!desc) continue;
+          out.push({
+            id: sm.id,
+            pluginId: p.id,
+            name: pick(sm.name, desc.name || sm.id),
+            shortName: pick(sm.shortName || sm.name, desc.name || sm.id),
+            palette: sm.mark?.palette || ['#fa243c', '#ff6a7a', '#b31227', '#ff9aa6'],
+            capabilities: desc.capabilities,
+          });
+        }
+      } else {
+        for (const desc of p.sourceDescriptors.values()) {
+          out.push({
+            id: desc.id,
+            pluginId: p.id,
+            name: desc.name || desc.id,
+            shortName: desc.name || desc.id,
+            palette: ['#fa243c', '#ff6a7a', '#b31227', '#ff9aa6'],
+            capabilities: desc.capabilities,
+          });
+        }
+      }
+    }
+    return out;
+  }
+
+  hasCapability(sourceId, capability, member) {
+    const pluginId = this.sourceToPlugin.get(sourceId);
+    const plugin = pluginId ? this.plugins.get(pluginId) : null;
+    if (!plugin || !plugin.enabled || plugin.error) return false;
+    const def = plugin.registeredSources?.get(sourceId);
+    if (!def) return false;
+    const capObj = def[capability];
+    if (!capObj || typeof capObj !== 'object') return false;
+    return member ? typeof capObj[member] === 'function' : true;
+  }
+
   async invoke(sourceId, capability, member, args = []) {
     const pluginId = this.sourceToPlugin.get(sourceId);
     const plugin = pluginId ? this.plugins.get(pluginId) : null;
-    const def = plugin?.registeredSources?.get(sourceId);
+    if (!plugin || !plugin.enabled || plugin.error) {
+      throw new CodaSourceError('source-not-found', `未安装或未启用音源插件：${sourceId}`);
+    }
+    const def = plugin.registeredSources?.get(sourceId);
     if (!def) throw new CodaSourceError('source-not-found', `未安装或未启用音源插件：${sourceId}`);
     const capObj = def[capability];
     const fn = capObj?.[member];

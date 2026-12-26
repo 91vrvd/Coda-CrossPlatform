@@ -486,12 +486,28 @@ class LocalAudioProxy {
             this.server = null;
         }
     }
+    invalidateCacheKey(cacheKey) {
+        if (!cacheKey)
+            return false;
+        const hash = node_crypto_1.default.createHash('sha1').update(cacheKey).digest('hex');
+        const fp = node_path_1.default.join(this.rangeCacheDir, `${hash}.bin`);
+        try {
+            if (node_fs_1.default.existsSync(fp))
+                node_fs_1.default.unlinkSync(fp);
+        }
+        catch { /* ignore */ }
+        this.db?.deleteRangeCache(cacheKey);
+        return true;
+    }
     registerStream(spec) {
+        if (spec.bypassCache && spec.cacheKey) {
+            this.invalidateCacheKey(spec.cacheKey);
+        }
         const id = node_crypto_1.default.randomBytes(12).toString('hex');
         const mimeType = spec.mimeType
             ? normalizeAudioMime(spec.mimeType, spec.url || spec.localPath || '')
             : undefined;
-        this.streams.set(id, { ...spec, mimeType, id });
+        this.streams.set(id, { ...spec, mimeType, id, cacheKey: spec.bypassCache ? undefined : spec.cacheKey });
         // Keep up to 160 recent entries so long paused sessions never evict active stream
         if (this.streams.size > 160) {
             const oldest = this.streams.keys().next().value;

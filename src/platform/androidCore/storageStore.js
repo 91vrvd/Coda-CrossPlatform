@@ -20,6 +20,7 @@ export function createDefaultStorageData() {
     settings: {
       activeSourceId: 'netease',
       desiredQuality: 'lossless',
+      audioSourceMode: 'auto',
       preferredSourceMode: 'auto',
       preferSpatialAudio: false,
       crossfadeSeconds: 0,

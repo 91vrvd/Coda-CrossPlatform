@@ -24,6 +24,7 @@
 | [Mintcolour/bodian-music-api](https://github.com/Mintcolour/bodian-music-api)（提取自 [chthollyphile/folia-major](https://github.com/chthollyphile/folia-major)） | 0.1.2 | AGPL-3.0 | `Core/Decryption/LyricDecryption.swift`（`lrcx` 逐字时间还原） | [Bodian.md](Bodian.md) |
 | [sodahub-org/sodam](https://github.com/sodahub-org/sodam) | `a378433` | 见上游 NOTICE | `Features/Home/QishuiModeIcons` 图标 | [Qishui-API.md](Qishui-API.md) |
 | [lucide-icons/lucide](https://github.com/lucide-icons/lucide) | — | ISC | 播放器、歌词、收藏等按钮图标 | [Lucide.md](Lucide.md) |
+| [FeoEarth/CodaAndroid](https://github.com/FeoEarth/CodaAndroid)（含 PR #3 `Enzowang0220`） | `v0.1.8-beta.3`（`5f48a2e`、`b3ec14cf`） | AGPL-3.0-or-later | 跨平台跨文字别称匹配规则、音源策略/过期恢复语义与 Android 锁屏控制契约（独立 JS 重写，无 Kotlin/Compose 依赖） | [FeoEarth-CodaAndroid.md](FeoEarth-CodaAndroid.md) |
 
 插件系统沿用了 [chthollyphile/folia-major](https://github.com/chthollyphile/folia-major)（AGPL-3.0）Folium 2 音源模组的能力 id、成员名与数据形状（`Core/Plugins`、`PluginSDK`）。
 
