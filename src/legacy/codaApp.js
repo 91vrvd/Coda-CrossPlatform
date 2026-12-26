@@ -3,6 +3,7 @@
 import { computeListeningReport as codaComputeReport } from "../features/listeningReportStats.js";
 import { AUTO_PLAY_OPTIONS as codaAutoPlayOptions, normalizeAutoPlayMode as codaNormalizeAutoPlay, shouldTriggerAutoPlay as codaShouldAutoPlay, readAutoPlaySessionFlag as codaReadAutoPlayFlag, markAutoPlaySessionFlag as codaMarkAutoPlayFlag } from "../features/autoPlayPolicy.js";
 import { isCrashPromptDisabled as codaIsCrashDisabled, setCrashPromptDisabled as codaSetCrashDisabled } from "../features/crashReporter.js";
+import { buildLocalBackupArchive as codaBuildBackup, parseLocalBackupArchive as codaParseBackup, summarizeBackupArchive as codaSummarizeBackup } from "../features/localBackup.js";
 var Fr = Object.defineProperty;
 var _r = (t, s, a) => s in t ? Fr(t, s, { enumerable: true, configurable: true, writable: true, value: a }) : t[s] = a;
 var be = (t, s, a) => _r(t, typeof s != "symbol" ? s + "" : s, a);
@@ -5737,7 +5738,64 @@ const ja = ({ embedded: t = false }) => {
   }, children: "\u6E05\u7406\u7F13\u5B58" })] })] })] })] }), e.jsxs("div", { children: [e.jsx("div", { className: "sheet-group-label", style: { fontSize: 13, marginBottom: 8 }, children: "\u66F2\u5E93\u6570\u636E\u5E93\u7D22\u5F15\u4E0E\u64AD\u653E\u533A\u95F4\u7F13\u5B58\uFF08H3 / H4\uFF09" }), e.jsxs("div", { style: { ...gt, display: "flex", flexDirection: "column", gap: 14 }, children: [e.jsxs("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }, children: [e.jsxs("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [e.jsx(_l, { size: 18, color: "var(--accent)" }), e.jsxs("div", { children: [e.jsxs("div", { style: { fontWeight: 700, fontSize: 14 }, children: ["\u66F2\u5E93\u7D22\u5F15\u5F15\u64CE\uFF1A", ((Ma = et == null ? void 0 : et.db) == null ? void 0 : Ma.engine) === "sqlite" ? "SQLite WAL\uFF08\u517C\u5BB9 0.1.17 JSON \u56DE\u9000\uFF09" : "JSON \u7D22\u5F15"] }), e.jsxs("div", { style: { fontSize: 12, color: "var(--text-sec)", marginTop: 2 }, children: ["\u5DF2\u7D22\u5F15\u6587\u4EF6 ", ((Ca = et == null ? void 0 : et.db) == null ? void 0 : Ca.mediaCount) || 0, " \u6761 \xB7 \u6D41\u8F6C\u8BB0\u5F55 ", ((Na = et == null ? void 0 : et.db) == null ? void 0 : Na.transferCount) || 0, " \u6761 \xB7 \u7D22\u5F15\u5927\u5C0F ", ((((Ta = et == null ? void 0 : et.db) == null ? void 0 : Ta.dbBytes) || 0) / 1024).toFixed(1), " KB"] })] })] }), e.jsxs("button", { className: "btn", onClick: () => void Me(), children: [e.jsx(st, { size: 13 }), " \u5237\u65B0"] })] }), e.jsxs("div", { style: { borderTop: "1px solid var(--border)", paddingTop: 12, display: "flex", flexDirection: "column", gap: 10 }, children: [e.jsxs("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }, children: [e.jsxs("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [e.jsx(hc, { size: 18, color: "var(--accent)" }), e.jsxs("div", { children: [e.jsx("div", { style: { fontWeight: 700, fontSize: 14 }, children: "\u5728\u7EBF\u97F3\u9891\u533A\u95F4\u7F13\u5B58\uFF08\u62D6\u52A8\u4E0E\u91CD\u64AD\u514D\u91CD\u590D\u62C9\u53D6\uFF09" }), e.jsxs("div", { style: { fontSize: 12, color: "var(--text-sec)", marginTop: 2 }, children: ["\u5DF2\u7F13\u5B58 ", ((Pa = et == null ? void 0 : et.playbackCache) == null ? void 0 : Pa.entries) || 0, " \u9996 \xB7 \u5360\u7528 ", ((((Aa = et == null ? void 0 : et.playbackCache) == null ? void 0 : Aa.bytes) || 0) / (1024 * 1024)).toFixed(1), " MB / ", en, " MB\uFF08\u4E0D\u542B YouTube \u5B98\u65B9\u64AD\u653E\u5668\uFF09"] })] })] }), e.jsx("button", { className: `ios-switch ${xs ? "on" : ""}`, onClick: () => void tn(!xs, en) })] }), e.jsxs("div", { style: { display: "flex", alignItems: "center", gap: 12 }, children: [e.jsx("input", { type: "range", className: "coda-slider", min: 128, max: 2048, step: 64, value: en, onChange: (C) => void tn(xs, Number(C.target.value)), style: { flex: 1 } }), e.jsx("button", { className: "btn", onClick: async () => {
     var C, ke;
     await ((ke = (C = window.codaAPI) == null ? void 0 : C.clearPlaybackCache) == null ? void 0 : ke.call(C)), Le("\u5DF2\u6E05\u7A7A\u64AD\u653E\u533A\u95F4\u7F13\u5B58"), Me();
-  }, children: "\u6E05\u7A7A\u7F13\u5B58" })] })] })] })] }), e.jsxs("div", { style: { ...gt, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }, children: [e.jsxs("div", { children: [e.jsxs("div", { style: { fontWeight: 700, fontSize: 14.5 }, children: ["\u5355\u66F2\u6307\u5B9A\u97F3\u6E90\u8BB0\u5F55\uFF08", Sa, " \u9996\uFF09"] }), e.jsx("div", { style: { fontSize: 12, color: "var(--text-sec)", marginTop: 2 }, children: "\u5355\u66F2\u624B\u52A8\u6362\u6E90\u540E\u81EA\u52A8\u8BB0\u5FC6" })] }), e.jsx("button", { className: "btn", disabled: Sa === 0, onClick: g, children: "\u6E05\u7A7A\u8BB0\u5F55" })] })] }), We === "sync" && e.jsx(ja, { embedded: true }), e.jsx(kp, { open: vi, onClose: () => {
+  }, children: "\u6E05\u7A7A\u7F13\u5B58" })] })] })] })] }), e.jsxs("div", { style: { ...gt, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }, children: [e.jsxs("div", { children: [e.jsxs("div", { style: { fontWeight: 700, fontSize: 14.5 }, children: ["\u5355\u66F2\u6307\u5B9A\u97F3\u6E90\u8BB0\u5F55\uFF08", Sa, " \u9996\uFF09"] }), e.jsx("div", { style: { fontSize: 12, color: "var(--text-sec)", marginTop: 2 }, children: "\u5355\u66F2\u624B\u52A8\u6362\u6E90\u540E\u81EA\u52A8\u8BB0\u5FC6" })] }), e.jsx("button", { className: "btn", disabled: Sa === 0, onClick: g, children: "\u6E05\u7A7A\u8BB0\u5F55" })] })] }), We === "sync" && e.jsxs("div", { style: { display: "flex", flexDirection: "column", gap: 16 }, children: [
+    e.jsxs("div", { style: { ...gt, display: "flex", flexDirection: "column", gap: 12 }, children: [
+      e.jsxs("div", { children: [
+        e.jsx("div", { style: { fontWeight: 800, fontSize: 15.5 }, children: "本地同步与一键备份（免重登账号）" }),
+        e.jsx("div", { style: { fontSize: 12, color: "var(--text-sec)", marginTop: 4, lineHeight: 1.55 }, children: "如果不想换机或重装后重新登录账号，可直接把本机数据导出为本地备份文件，再在新装的 App 里点击「导入本地数据」即可一键恢复全部账号登录、设置、歌单、听歌记录与自定义壁纸，无需重登账号（也兼容导入 Apple 端 .codabackup 中的账号）。" })
+      ] }),
+      e.jsxs("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" }, children: [
+        e.jsx("button", { className: "btn btn-primary", onClick: () => {
+          try {
+            const st = d.getState();
+            const arch = codaBuildBackup(st, { appVersion: "0.3.0" });
+            const blob = new Blob([JSON.stringify(arch, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a2 = document.createElement("a");
+            a2.href = url;
+            a2.download = "Coda-LocalBackup-" + new Date().toISOString().slice(0, 10) + ".codabackup";
+            document.body.appendChild(a2);
+            a2.click();
+            a2.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            Le("已导出本地备份：" + codaSummarizeBackup(arch));
+          } catch (err) { Le("导出失败：" + ((err && err.message) || err)); }
+        }, children: "导出本地备份（.codabackup）" }),
+        e.jsx("button", { className: "btn", onClick: () => {
+          const inp = document.createElement("input");
+          inp.type = "file";
+          inp.accept = ".codabackup,.json,application/json";
+          inp.onchange = async () => {
+            const file = inp.files && inp.files[0];
+            if (!file) return;
+            try {
+              const text = await file.text();
+              const parsed = codaParseBackup(text);
+              const st = d.getState();
+              const mergedAccounts = { ...(st.accounts || {}), ...(parsed.accounts || {}) };
+              const nextPatch = { accounts: mergedAccounts };
+              if (parsed.localPlaylists.length) nextPatch.localPlaylists = parsed.localPlaylists;
+              if (parsed.likedTracks.length) nextPatch.likedTracks = parsed.likedTracks;
+              if (parsed.playHistory.length) nextPatch.playHistory = parsed.playHistory;
+              if (Object.keys(parsed.importedPlayHistory).length) nextPatch.importedPlayHistory = { ...(st.importedPlayHistory || {}), ...parsed.importedPlayHistory };
+              if (parsed.pluginRepos.length) nextPatch.pluginRepos = Array.from(new Set([...(st.pluginRepos || []), ...parsed.pluginRepos]));
+              const setObj = parsed.settings || {};
+              const allowedKeys = ["activeSourceId","desiredQuality","audioSourceMode","preferSpatialAudio","powerSaveMode","layoutMode","themeMode","accentColor","wallpaperPath","wallpaperKind","wallpaperUrl","wallpaperOpacity","wallpaperBlur","nowPlayingBgStyle","nowPlayingBgOpacity","nowPlayingBgBlur","autoPlayMode","autoResumeOnLaunch","preferHighQualityWait","mvEnabled","mvAutoFollowNext","mvPreferredQuality","automixEnabled","automixAutoTransition","automixSmartOrder","automixLoudnessNorm","automixCrossfadeSec","automixFadeCurve","chorusHighlightStyle","chorusSurfDurationSec","chorusSurfScope","roamingConfig","customLyricFontFamily","customLyricFontName","playerActionBarItems","headphoneAutoPause","headphoneAutoResume"];
+              const appliedSet = {};
+              for (const k of allowedKeys) { if (setObj[k] !== undefined) appliedSet[k] = setObj[k]; }
+              d.setState({ ...nextPatch, ...appliedSet });
+              if (window.codaAPI && window.codaAPI.patchStorage) {
+                window.codaAPI.patchStorage({ ...nextPatch, settings: { ...(setObj || {}) } });
+              }
+              Le("已恢复：" + codaSummarizeBackup(parsed));
+            } catch (err) { Le("导入失败：" + ((err && err.message) || err)); }
+          };
+          inp.click();
+        }, children: "导入本地数据（.codabackup / .json）" })
+      ] })
+    ] }),
+    e.jsx(ja, { embedded: true })
+  ] }), e.jsx(kp, { open: vi, onClose: () => {
     Bn(false), Me();
   } })] });
 }, It = 12;

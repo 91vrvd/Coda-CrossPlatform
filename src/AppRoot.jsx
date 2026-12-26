@@ -5,6 +5,7 @@ import RemoteAnnouncementModal from './features/RemoteAnnouncementModal.jsx';
 import MobileBottomNav from './features/MobileBottomNav.jsx';
 import CrashReportModal, { CrashErrorBoundary } from './features/CrashReportModal.jsx';
 import ListenTogetherModal from './features/ListenTogetherModal.jsx';
+import AIAssistantModal from './features/AIAssistantModal.jsx';
 import { detectPlatform } from './platform/detect.js';
 
 const APP_VERSION = '0.3.0';
@@ -49,6 +50,7 @@ export default function AppRoot() {
       <CodaAppRoot />
       <MobileBottomNav />
       <ListenTogetherModal />
+      <AIAssistantModal />
       <CrashReportModal appVersion={APP_VERSION} onToast={(msg) => toast?.(msg)} />
       <RemoteAnnouncementModal />
     </CrashErrorBoundary>

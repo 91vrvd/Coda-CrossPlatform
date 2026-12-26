@@ -17,6 +17,20 @@ import {
   CRASH_DEFAULT_REPO,
 } from '../src/features/crashReporter.js';
 import {
+  utcDayString,
+  getRemainingAIQuota,
+  consumeOneAIQuota,
+  getAICooldownSec,
+  searchAIKnowledge,
+  parseAIActions,
+  buildOfflineAIAnswer,
+} from '../src/features/aiAssistant.js';
+import {
+  buildLocalBackupArchive,
+  parseLocalBackupArchive,
+  summarizeBackupArchive,
+} from '../src/features/localBackup.js';
+import {
   buildRoomWebSocketURL,
   parseListenTogetherInvite,
   shouldCorrectDrift,
@@ -136,4 +150,57 @@ test('androidBridge implements pickWallpaperFile instead of dead null stub', () 
   assert.ok(!src.includes('pickWallpaperFile: async () => null'));
   assert.ok(src.includes('coda_android_wallpaper_v1'));
   assert.ok(src.includes("input.accept = 'image/*'"));
+});
+
+test('localBackup round-trips CrossPlatform backups and rescues Apple .codabackup accounts', () => {
+  const archive = buildLocalBackupArchive({
+    accounts: { netease: { userId: '123', nickname: 'Alice', credentials: { MUSIC_U: 'tok' } } },
+    autoPlayMode: 'firstLaunch',
+    wallpaperKind: 'image',
+    wallpaperUrl: 'data:image/jpeg;base64,abc',
+    localPlaylists: [{ id: 'p1', name: 'My Mix', tracks: [] }],
+    playHistory: [{ playedAt: 1000, playedSeconds: 60 }],
+    pluginRepos: ['https://example.com/index.json'],
+  });
+  const parsed = parseLocalBackupArchive(JSON.stringify(archive));
+  assert.equal(parsed.accounts.netease.userId, '123');
+  assert.equal(parsed.settings.autoPlayMode, 'firstLaunch');
+  assert.equal(parsed.localPlaylists.length, 1);
+  assert.ok(summarizeBackupArchive(parsed).includes('1 个账号'));
+
+  const appleArchive = {
+    schemaVersion: 1,
+    accounts: [{ provider: 'netease', userID: '999', nickname: 'MacUser', credentials: { MUSIC_U: 'mac_tok' } }],
+    pluginIndexes: ['https://example.com/plugins.json'],
+  };
+  const rescued = parseLocalBackupArchive(JSON.stringify(appleArchive));
+  assert.equal(rescued.accounts.netease.userId, '999');
+  assert.equal(rescued.accounts.netease.credentials.MUSIC_U, 'mac_tok');
+  assert.equal(rescued.pluginRepos.length, 1);
+});
+
+test('aiAssistant enforces UTC daily 7 quota, 15s cooldown, knowledge match & ACTION tags', () => {
+  const store = createMemoryStorage();
+  const before = Date.parse('2026-12-26T23:59:00Z');
+  const after = Date.parse('2026-12-27T00:01:00Z');
+
+  assert.equal(utcDayString(before), '2026-12-26');
+  assert.equal(getRemainingAIQuota(before, store), 7);
+  for (let i = 0; i < 7; i += 1) consumeOneAIQuota(before, store);
+  assert.equal(getRemainingAIQuota(before, store), 0);
+  assert.ok(getAICooldownSec(before + 5000, store) > 0);
+  assert.equal(getAICooldownSec(before + 20000, store), 0);
+  assert.equal(getRemainingAIQuota(after, store), 7);
+
+  assert.equal(searchAIKnowledge('高斯模糊')[0].id, 'custom-bg');
+  assert.equal(searchAIKnowledge('听歌识曲')[0].id, 'song-recognition');
+  assert.equal(searchAIKnowledge('免登录')[0].id, 'local-sync');
+
+  const parsed = parseAIActions('请打开自定义背景。\n[ACTION:openCustomBackground] [ACTION:openAuthorGitHub]');
+  assert.ok(!parsed.cleanText.includes('[ACTION:'));
+  assert.deepEqual(parsed.actions, ['openCustomBackground', 'openAuthorGitHub']);
+
+  const off = buildOfflineAIAnswer('怎么反馈bug');
+  assert.ok(off.isOffline);
+  assert.ok(off.actions.includes('openGitHubIssue'));
 });

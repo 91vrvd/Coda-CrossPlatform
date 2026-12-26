@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Coda AI Product Knowledge Assistant for Windows & Android.
+// ZERO hardcoded API keys! Fill in `endpointURL` (recommended: Cloudflare Worker proxy from
+// `Scripts/coda-ai-worker.js`) when ready to enable live DeepSeek-V4.1-Flash replies.
+
+export const AI_CONFIG = {
+  endpointURL: '',
+  apiKey: '',
+  model: 'DeepSeek-V4.1-Flash',
+  dailyLimit: 7,
+  cooldownMs: 15_000,
+  maxInputChars: 220,
+  maxOutputTokens: 360,
+  issueRepository: '91vrvd/Coda-CrossPlatform',
+  authorGitHubURL: 'https://github.com/91vrvd',
+};
+
+export const AI_STORAGE_KEYS = {
+  dayUTC: 'coda_ai_quota_day_utc_v1',
+  used: 'coda_ai_quota_used_v1',
+  lastAskMs: 'coda_ai_last_ask_ms_v1',
+};
+
+export const AI_HOT_QUESTIONS = [
+  '高斯模糊和自定义壁纸怎么开？',
+  '有没有听歌识曲？',
+  '换机免重新登录怎么导出导入？',
+  '怎么和朋友一起听？',
+  '提新功能 / 反馈 Bug',
+];
+
+export const AI_ACTION_META = {
+  openCustomBackground: { label: '打开外观与自定义壁纸', tab: 'account', settingsTab: 'appearance' },
+  openSongRecognition: { label: '打开听歌识曲', tab: 'recognize' },
+  openLocalSync: { label: '打开本地同步与备份导入', tab: 'sync' },
+  openListenTogether: { label: '打开一起听房间', modal: 'listenTogether' },
+  openListeningReport: { label: '打开听歌报告（全部/本机/云端）', tab: 'stats' },
+  openPlugins: { label: '打开插件与音源管理', tab: 'plugins' },
+  openSettingsPrefs: { label: '打开播放与通用设置', tab: 'account', settingsTab: 'prefs' },
+  openGitHubIssue: { label: '去 GitHub 提交 Bug / 建议', external: `https://github.com/${AI_CONFIG.issueRepository}/issues/new` },
+  openAuthorGitHub: { label: '关注作者 GitHub (91vrvd)', external: AI_CONFIG.authorGitHubURL },
+};
+
+export const AI_KNOWLEDGE_BASE = [
+  {
+    id: 'custom-bg',
+    title: '自定义壁纸与高斯模糊',
+    answer: '进入「设置 → 外观与主题 → 主界面壁纸」，点击「选择壁纸」即可上传图片并实时预览；下方滑块可调节壁纸显现度与柔和模糊（高斯模糊）。Android 端已修复选图并支持自动压缩持久化。',
+    keywords: ['高斯模糊', '模糊', '自定义背景', '壁纸', '背景图', '透明度', '显现度', '换背景'],
+    actions: ['openCustomBackground'],
+  },
+  {
+    id: 'song-recognition',
+    title: '听歌识曲',
+    answer: '有的！点击下方按钮进入「听歌识曲」页面即可识别播放中的音乐与哼唱，并自动记录识别历史。',
+    keywords: ['听歌识曲', '识曲', '识别歌曲', '哼唱', '麦克风'],
+    actions: ['openSongRecognition'],
+  },
+  {
+    id: 'local-sync',
+    title: '本地同步与一键备份（免重登账号）',
+    answer: '进入「设置 → 局域网同步」，顶部新增「本地同步与一键备份」，点击「导出本地备份 (.codabackup)」保存文件；在新设备或重装后点击「导入本地数据」即可恢复全部账号登录态、设置、歌单与听歌记录（兼容导入 Apple 端 .codabackup 中的账号）。',
+    keywords: ['本地同步', '同步', '备份', '导出', '导入', '换机', '重装', '免登录', '迁移', 'icloud'],
+    actions: ['openLocalSync'],
+  },
+  {
+    id: 'listen-together',
+    title: '一起听房间',
+    answer: '支持与 Mac / iPhone / iPad / Windows / Android 跨端互通！点击下方按钮打开「一起听」房间，填写 Relay 地址（附 Scripts/listen-together-worker.js）即可创建或加入房间同步播放、聊天与发表情。',
+    keywords: ['一起听', '同步听歌', '房间', '好友', '联机', '远程'],
+    actions: ['openListenTogether'],
+  },
+  {
+    id: 'listening-report',
+    title: '听歌报告（全部 / 本机 / 云端）',
+    answer: '在「听歌报告」页面可一键切换「全部 / 本机 / 云端」三维度时长统计与常听歌手排行，还支持导入网易云/汽水/酷狗历史与 Spotify JSON / CSV。',
+    keywords: ['听歌报告', '时长', '统计', '本机', '云端', '全部', '常听歌手', '导入历史'],
+    actions: ['openListeningReport'],
+  },
+  {
+    id: 'autoplay-prefs',
+    title: '三档自动播放、省电模式与崩溃自动上报',
+    answer: '在「设置 → 播放与通用」可切换「关闭 / 首次进入自动播放 / 每次打开自动播放」（含 4 秒校验重试）、开启轻量省电模式，并管理「崩溃 / 异常自动上报提醒」（24 小时同指纹去重）。',
+    keywords: ['自动播放', '续播', '省电', '崩溃', '闪退', '上报', 'mv', 'automix', '耳机', '高潮'],
+    actions: ['openSettingsPrefs'],
+  },
+  {
+    id: 'plugins-sources',
+    title: '插件与自定义音源',
+    answer: '本公开版不含内置商业音源。可在「插件音源」页导入 `.codaplugin` 插件或 LX 自定义音源，并支持测速排序、防低码率抢跑与全局音源模式切换（自动优选 / 仅官方 / 自定义优先）。',
+    keywords: ['插件', '音源', '自定义源', 'codaplugin', '无损', '音质', '403', 'token'],
+    actions: ['openPlugins'],
+  },
+  {
+    id: 'bug-feedback',
+    title: '反馈 Bug、闪退或提新功能建议',
+    answer: '遇到 Bug、报错或有想要的新功能，欢迎直接去 GitHub Issues 提交，作者会逐条查看并修复！也欢迎关注作者 GitHub 主页（91vrvd），会持续更新好玩实用的小工具、跨平台 App 和工具箱。',
+    keywords: ['bug', '报错', '闪退', '崩溃', '问题', '建议', '新功能', '加功能', '反馈', 'github', 'issue', '作者', '91vrvd', '工具箱'],
+    actions: ['openGitHubIssue', 'openAuthorGitHub'],
+  },
+];
+
+export const AI_SYSTEM_PROMPT = `你是「Coda AI 助手」，Coda Studio 跨平台音乐客户端内置的产品知识库客服。
+严格规则：
+1. 只回答与 Coda 功能、设置位置、报错排查、换机备份及作者 91vrvd 开源工具生态相关的问题。
+2. 遇到与 Coda 无关的闲聊/写代码/算题/新闻问题，礼貌拒绝并引导回 App 使用问题。
+3. 回复简短大白话，不超过 180 个汉字，并在末尾附带匹配的 [ACTION:<id>] 标签。
+4. 用户反馈 Bug、闪退或提新功能时，附带 [ACTION:openGitHubIssue] 与 [ACTION:openAuthorGitHub]（推荐关注作者 91vrvd GitHub 主页，持续更新好玩实用的小工具与工具箱）。`;
+
+export function utcDayString(nowMs = Date.now()) {
+  const d = new Date(nowMs);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getSafeStorage(storage) {
+  if (storage) return storage;
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getRemainingAIQuota(nowMs = Date.now(), storage) {
+  const store = getSafeStorage(storage);
+  if (!store) return AI_CONFIG.dailyLimit;
+  const today = utcDayString(nowMs);
+  if (store.getItem(AI_STORAGE_KEYS.dayUTC) !== today) return AI_CONFIG.dailyLimit;
+  const used = Number(store.getItem(AI_STORAGE_KEYS.used) || 0);
+  return Math.max(0, AI_CONFIG.dailyLimit - (Number.isFinite(used) ? used : 0));
+}
+
+export function consumeOneAIQuota(nowMs = Date.now(), storage) {
+  const store = getSafeStorage(storage);
+  if (!store) return AI_CONFIG.dailyLimit - 1;
+  const today = utcDayString(nowMs);
+  const sameDay = store.getItem(AI_STORAGE_KEYS.dayUTC) === today;
+  const used = sameDay ? Number(store.getItem(AI_STORAGE_KEYS.used) || 0) : 0;
+  const next = Math.min(AI_CONFIG.dailyLimit, (Number.isFinite(used) ? used : 0) + 1);
+  store.setItem(AI_STORAGE_KEYS.dayUTC, today);
+  store.setItem(AI_STORAGE_KEYS.used, String(next));
+  store.setItem(AI_STORAGE_KEYS.lastAskMs, String(nowMs));
+  return Math.max(0, AI_CONFIG.dailyLimit - next);
+}
+
+export function getAICooldownSec(nowMs = Date.now(), storage) {
+  const store = getSafeStorage(storage);
+  if (!store) return 0;
+  const last = Number(store.getItem(AI_STORAGE_KEYS.lastAskMs) || 0);
+  if (!last) return 0;
+  const elapsed = nowMs - last;
+  if (elapsed >= AI_CONFIG.cooldownMs) return 0;
+  return Math.ceil((AI_CONFIG.cooldownMs - elapsed) / 1000);
+}
+
+export function searchAIKnowledge(query, limit = 3) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return [];
+  return AI_KNOWLEDGE_BASE
+    .map((item) => {
+      let score = 0;
+      if (item.title.toLowerCase().includes(q)) score += 12;
+      for (const kw of item.keywords) {
+        const k = kw.toLowerCase();
+        if (q.includes(k)) score += 8;
+        else if (k.includes(q) && q.length >= 2) score += 5;
+      }
+      if (score === 0 && q.length >= 2 && item.answer.toLowerCase().includes(q)) score += 3;
+      return { item, score };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((x) => x.item);
+}
+
+export function parseAIActions(raw) {
+  const text = String(raw || '');
+  const actions = [];
+  const regex = /\[ACTION:([A-Za-z0-9_]+)\]/g;
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    const id = match[1];
+    if (AI_ACTION_META[id] && !actions.includes(id)) {
+      actions.push(id);
+    }
+  }
+  const cleanText = text.replace(regex, '').trim();
+  return { cleanText, actions };
+}
+
+export function buildOfflineAIAnswer(query) {
+  const matches = searchAIKnowledge(query, 2);
+  if (matches.length > 0) {
+    const [best, second] = matches;
+    const text = second
+      ? `${best.answer}\n\n相关推荐：${second.title} — ${second.answer}`
+      : best.answer;
+    return { text, actions: best.actions, isOffline: true };
+  }
+  return {
+    text: '我主要解答 Coda 的功能开关、设置位置与使用问题。可以试试问「高斯模糊」「听歌识曲」「本地同步」「一起听」，或去 GitHub 提交反馈与新功能建议（也欢迎关注作者 91vrvd 主页，持续更新好玩实用的小工具和工具箱）。',
+    actions: ['openSettingsPrefs', 'openGitHubIssue', 'openAuthorGitHub'],
+    isOffline: true,
+  };
+}
