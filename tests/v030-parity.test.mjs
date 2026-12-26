@@ -17,6 +17,8 @@ import {
   CRASH_DEFAULT_REPO,
 } from '../src/features/crashReporter.js';
 import {
+  normalizeAIEndpointURL,
+  resolveActiveAIConfig,
   utcDayString,
   getRemainingAIQuota,
   consumeOneAIQuota,
@@ -203,4 +205,24 @@ test('aiAssistant enforces UTC daily 7 quota, 15s cooldown, knowledge match & AC
   const off = buildOfflineAIAnswer('怎么反馈bug');
   assert.ok(off.isOffline);
   assert.ok(off.actions.includes('openGitHubIssue'));
+
+  // URL normalization + BYOK unlimited resolution
+  assert.equal(normalizeAIEndpointURL('https://api.megaseek.dev/v1'), 'https://api.megaseek.dev/v1/chat/completions');
+  assert.equal(normalizeAIEndpointURL('https://api.megaseek.dev/v1/'), 'https://api.megaseek.dev/v1/chat/completions');
+  assert.equal(normalizeAIEndpointURL('https://demo.workers.dev/ask'), 'https://demo.workers.dev/ask');
+
+  const freeConn = resolveActiveAIConfig(
+    { baseURL: '', apiKey: '', model: '' },
+    { endpointURL: 'https://api.megaseek.dev/v1', apiKey: 'placeholder', model: 'deepseek-v4.1-flash', builtInUnlimited: false }
+  );
+  assert.equal(freeConn.isCustomBYOK, false);
+  assert.equal(freeConn.isUnlimited, false);
+
+  const byokConn = resolveActiveAIConfig(
+    { baseURL: 'https://api.megaseek.dev/v1', apiKey: 'user-own-key', model: '' },
+    { endpointURL: 'https://api.megaseek.dev/v1', apiKey: 'placeholder', model: 'deepseek-v4.1-flash', builtInUnlimited: false }
+  );
+  assert.equal(byokConn.isCustomBYOK, true);
+  assert.equal(byokConn.isUnlimited, true);
+  assert.equal(byokConn.model, 'deepseek-v4.1-flash');
 });

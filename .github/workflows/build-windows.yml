@@ -29,6 +29,10 @@ jobs:
         run: npm run check:electron
 
       - name: Build frontend & package Windows x64 (NSIS + Portable)
+        env:
+          VITE_CODA_AI_ENDPOINT: ${{ secrets.CODA_AI_ENDPOINT }}
+          VITE_CODA_AI_API_KEY: ${{ secrets.CODA_AI_API_KEY }}
+          VITE_CODA_AI_MODEL: ${{ secrets.CODA_AI_MODEL }}
         run: npm run pack:win
 
       - name: List generated Windows packages

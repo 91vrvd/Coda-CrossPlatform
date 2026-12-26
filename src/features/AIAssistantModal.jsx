@@ -6,10 +6,14 @@ import {
   AI_HOT_QUESTIONS,
   AI_SYSTEM_PROMPT,
   buildOfflineAIAnswer,
+  clearCustomAIConfig,
   consumeOneAIQuota,
   getAICooldownSec,
   getRemainingAIQuota,
   parseAIActions,
+  readCustomAIConfig,
+  resolveActiveAIConfig,
+  saveCustomAIConfig,
   searchAIKnowledge,
 } from './aiAssistant.js';
 import { useCodaStore } from '../legacy/codaApp.js';
@@ -29,11 +33,16 @@ export default function AIAssistantModal() {
   const [asking, setAsking] = useState(false);
   const [quota, setQuota] = useState(() => getRemainingAIQuota());
   const [cooldown, setCooldown] = useState(() => getAICooldownSec());
+  const [showKeyPanel, setShowKeyPanel] = useState(false);
+  const [customCfg, setCustomCfg] = useState(() => readCustomAIConfig());
+  const [draftBase, setDraftBase] = useState('');
+  const [draftKey, setDraftKey] = useState('');
+  const [draftModel, setDraftModel] = useState('');
   const [messages, setMessages] = useState([
     {
       id: 'welcome',
       isUser: false,
-      text: `你好！我是 Coda AI 助手。你可以问我任何功能怎么开、设置在哪里找（如：高斯模糊、听歌识曲、换机免重登迁移、一起听），命中后直接点按钮就能跳过去！\n\n每天提供 ${AI_CONFIG.dailyLimit} 次免费 AI 深度问答（北京时间 08:00 重置），内置离线指引不限次数不耗额度。`,
+      text: '你好！我是 7obuAI助手。你可以问我本 App 任何功能怎么开、设置在哪里找（如：高斯模糊、听歌识曲、换机免重登迁移、一起听），命中后直接点按钮就能跳过去！\n\n点右上角 ⚙️ 还可以填入你自己的 API Key 无限畅用。',
       actions: ['openAuthorGitHub'],
     },
   ]);
@@ -42,6 +51,9 @@ export default function AIAssistantModal() {
   const setTab = useCodaStore((s) => s.setTab);
   const nowPlayingOpen = useCodaStore((s) => s.nowPlayingOpen);
   const drivingModeOpen = useCodaStore((s) => s.drivingModeOpen);
+  const toast = useCodaStore((s) => s.toast);
+
+  const activeConn = resolveActiveAIConfig(customCfg);
 
   useEffect(() => {
     window.__openAIAssistant = () => setOpen(true);
@@ -68,9 +80,7 @@ export default function AIAssistantModal() {
       setTimeout(() => window.__openListenTogether?.(), 120);
       return;
     }
-    if (meta.tab) {
-      setTab?.(meta.tab);
-    }
+    if (meta.tab) setTab?.(meta.tab);
   };
 
   const askQuestion = async (raw) => {
@@ -80,15 +90,15 @@ export default function AIAssistantModal() {
     setMessages((prev) => [...prev, { id: `u-${Date.now()}`, isUser: true, text: question, actions: [] }]);
 
     const curQuota = getRemainingAIQuota();
-    const curCooldown = getAICooldownSec();
+    const curCooldown = activeConn.isUnlimited ? 0 : getAICooldownSec();
     setQuota(curQuota);
     setCooldown(curCooldown);
 
-    const endpoint = String(AI_CONFIG.endpointURL || '').trim();
-    if (!endpoint || curQuota <= 0 || curCooldown > 0) {
+    const quotaOK = activeConn.isUnlimited || (curQuota > 0 && curCooldown <= 0);
+    if (!activeConn.endpointURL || !quotaOK) {
       const off = buildOfflineAIAnswer(question);
-      const prefix = endpoint && curQuota <= 0
-        ? `今日 ${AI_CONFIG.dailyLimit} 次 AI 问答已用完（北京时间 08:00 重置），已为你切换内置知识库：\n\n`
+      const prefix = activeConn.endpointURL && !activeConn.isUnlimited && curQuota <= 0
+        ? `今日 ${AI_CONFIG.dailyLimit} 次免费 AI 问答已用完（北京时间 08:00 重置，或点 ⚙️ 填自己 Key 无限用），已切换内置知识库：\n\n`
         : '';
       setMessages((prev) => [...prev, { id: `a-${Date.now()}`, isUser: false, text: prefix + off.text, actions: off.actions }]);
       return;
@@ -98,15 +108,15 @@ export default function AIAssistantModal() {
     try {
       const matches = searchAIKnowledge(question, 3);
       const context = matches.map((m) => `【${m.title}】${m.answer}`).join('\n');
-      const isWorker = endpoint.endsWith('/ask') || endpoint.includes('workers.dev');
+      const isWorker = activeConn.endpointURL.endsWith('/ask') || activeConn.endpointURL.includes('workers.dev');
       const headers = { 'Content-Type': 'application/json' };
-      if (!isWorker && AI_CONFIG.apiKey) {
-        headers.Authorization = `Bearer ${AI_CONFIG.apiKey}`;
+      if (!isWorker && activeConn.apiKey) {
+        headers.Authorization = `Bearer ${activeConn.apiKey}`;
       }
       const body = isWorker
         ? { question, context, platform: 'CrossPlatform' }
         : {
-            model: AI_CONFIG.model,
+            model: activeConn.model,
             temperature: 0.3,
             max_tokens: AI_CONFIG.maxOutputTokens,
             messages: [
@@ -115,8 +125,8 @@ export default function AIAssistantModal() {
             ],
           };
       const controller = new AbortController();
-      const t = setTimeout(() => controller.abort(), 18_000);
-      const res = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal });
+      const t = setTimeout(() => controller.abort(), 20_000);
+      const res = await fetch(activeConn.endpointURL, { method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal });
       clearTimeout(t);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
@@ -124,20 +134,29 @@ export default function AIAssistantModal() {
       if (!rawAns) throw new Error('Empty answer');
       const parsed = parseAIActions(rawAns);
       const actions = parsed.actions.length > 0 ? parsed.actions : (matches[0]?.actions || []);
-      const nextQuota = consumeOneAIQuota();
-      setQuota(nextQuota);
-      setCooldown(Math.ceil(AI_CONFIG.cooldownMs / 1000));
+      if (!activeConn.isUnlimited) {
+        setQuota(consumeOneAIQuota());
+        setCooldown(Math.ceil(AI_CONFIG.cooldownMs / 1000));
+      }
       setMessages((prev) => [...prev, { id: `a-${Date.now()}`, isUser: false, text: parsed.cleanText, actions }]);
     } catch {
       const off = buildOfflineAIAnswer(question);
       setMessages((prev) => [
         ...prev,
-        { id: `a-${Date.now()}`, isUser: false, text: `（AI 暂忙，已切换内置知识库且未扣今日次数）\n\n${off.text}`, actions: off.actions },
+        { id: `a-${Date.now()}`, isUser: false, text: `（7obuAI助手暂忙，已切换内置知识库且未扣次数）\n\n${off.text}`, actions: off.actions },
       ]);
     } finally {
       setAsking(false);
     }
   };
+
+  const statusLine = activeConn.isCustomBYOK
+    ? `自定义 API 模式（不限次数 · ${activeConn.model}）`
+    : !activeConn.endpointURL
+      ? '离线知识库秒答（点右上角 ⚙️ 填入 API Key 启用 AI）'
+      : activeConn.isUnlimited
+        ? `内置 AI（不限次数 · ${activeConn.model}）`
+        : `免费 AI 剩余 ${quota}/${AI_CONFIG.dailyLimit} 次（08:00 重置 · 点 ⚙️ 可填自己 Key）`;
 
   return (
     <>
@@ -145,7 +164,7 @@ export default function AIAssistantModal() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          title="打开 Coda AI 功能问答助手"
+          title="打开 7obuAI助手"
           style={{
             position: 'fixed',
             right: 18,
@@ -166,7 +185,7 @@ export default function AIAssistantModal() {
             cursor: 'pointer',
           }}
         >
-          <span aria-hidden="true">✨</span> AI 助手
+          <span aria-hidden="true">✨</span> 7obuAI助手
         </button>
       )}
 
@@ -175,24 +194,77 @@ export default function AIAssistantModal() {
           className="modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Coda AI 助手"
+          aria-label="7obuAI助手"
           onClick={(e) => {
             if (e.target === e.currentTarget) setOpen(false);
           }}
         >
-          <div className="modal-sheet sheet-animate" style={{ maxWidth: 500, maxHeight: '82vh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal-sheet sheet-animate" style={{ maxWidth: 520, maxHeight: '84vh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
-                <div style={{ fontWeight: 800, fontSize: 16 }}>✨ Coda AI 助手 · 产品知识库</div>
-                <div style={{ fontSize: 12, color: 'var(--text-sec)', marginTop: 2 }}>
-                  {AI_CONFIG.endpointURL
-                    ? `今日 AI 剩余 ${quota}/${AI_CONFIG.dailyLimit} 次 · 北京 08:00 重置`
-                    : '离线知识库秒答模式（配置 API 后启用 DeepSeek-V4.1-Flash）'}
-                </div>
+                <div style={{ fontWeight: 800, fontSize: 16 }}>✨ 7obuAI助手 · 产品知识库</div>
+                <div style={{ fontSize: 12, color: 'var(--text-sec)', marginTop: 2 }}>{statusLine}</div>
               </div>
-              <button type="button" className="icon-btn" onClick={() => setOpen(false)} aria-label="关闭">✕</button>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="自定义 API Key"
+                  onClick={() => {
+                    setDraftBase(customCfg.baseURL);
+                    setDraftModel(customCfg.model);
+                    setShowKeyPanel((v) => !v);
+                  }}
+                >
+                  ⚙️
+                </button>
+                <button type="button" className="icon-btn" onClick={() => setOpen(false)} aria-label="关闭">✕</button>
+              </div>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10, overflow: 'hidden', flex: 1 }}>
+              {showKeyPanel && (
+                <div style={{ padding: 10, borderRadius: 12, background: 'var(--bg-elev)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-sec)' }}>
+                    填入自己的 OpenAI 兼容接口与 Key（不限次数，且不随备份导出）：
+                  </div>
+                  <input className="coda-input" placeholder="Base URL（如 https://api.megaseek.dev/v1）" value={draftBase} onChange={(e) => setDraftBase(e.target.value)} />
+                  <input className="coda-input" type="password" placeholder={customCfg.apiKey ? '已保存 Key（留空保持不变）' : 'API Key（如 msk-... / sk-...）'} value={draftKey} onChange={(e) => setDraftKey(e.target.value)} />
+                  <input className="coda-input" placeholder="模型名（默认 deepseek-v4.1-flash）" value={draftModel} onChange={(e) => setDraftModel(e.target.value)} />
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => {
+                        saveCustomAIConfig({ baseURL: draftBase, apiKey: draftKey, model: draftModel });
+                        setCustomCfg(readCustomAIConfig());
+                        setDraftKey('');
+                        setShowKeyPanel(false);
+                        toast?.('已切换自定义 AI 接口（不限次数）');
+                      }}
+                    >
+                      保存并启用
+                    </button>
+                    {(customCfg.apiKey || customCfg.baseURL) && (
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => {
+                          clearCustomAIConfig();
+                          setCustomCfg(readCustomAIConfig());
+                          setDraftBase('');
+                          setDraftKey('');
+                          setDraftModel('');
+                          setShowKeyPanel(false);
+                          toast?.('已恢复内置免费 7obuAI助手');
+                        }}
+                      >
+                        恢复内置免费服务
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {AI_HOT_QUESTIONS.map((q) => (
                   <button key={q} type="button" className="pill-chip" style={{ fontSize: 11.5 }} onClick={() => void askQuestion(q)}>
@@ -200,7 +272,7 @@ export default function AIAssistantModal() {
                   </button>
                 ))}
               </div>
-              <div style={{ flex: 1, minHeight: 180, maxHeight: 320, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, paddingRight: 4 }}>
+              <div style={{ flex: 1, minHeight: 170, maxHeight: 310, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, paddingRight: 4 }}>
                 {messages.map((msg) => (
                   <div key={msg.id} style={{ display: 'flex', flexDirection: 'column', alignItems: msg.isUser ? 'flex-end' : 'flex-start', gap: 6 }}>
                     <div
@@ -235,7 +307,7 @@ export default function AIAssistantModal() {
                     )}
                   </div>
                 ))}
-                {asking && <div style={{ fontSize: 12, color: 'var(--text-sec)' }}>Coda AI 正在思考…</div>}
+                {asking && <div style={{ fontSize: 12, color: 'var(--text-sec)' }}>7obuAI助手正在思考…</div>}
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <input
@@ -254,7 +326,7 @@ export default function AIAssistantModal() {
                   disabled={!input.trim() || asking}
                   onClick={() => void askQuestion(input)}
                 >
-                  {cooldown > 0 && AI_CONFIG.endpointURL ? `${cooldown}s` : '发送'}
+                  {cooldown > 0 && !activeConn.isUnlimited && activeConn.endpointURL ? `${cooldown}s` : '发送'}
                 </button>
               </div>
               <button

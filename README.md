@@ -14,7 +14,7 @@
 - **设置搜索、恢复默认与崩溃一键上报**：设置页顶部新增关键词搜索直达分类、一键恢复默认界面/播放偏好；新增全局异常与 React 错误边界捕获，下次启动弹窗提醒一键复制日志并打开 GitHub Issue 提交页（24 小时防重复打扰 + 可永久关闭）。
 - **「一起听」实时同步房间**：兼容 Apple 端 `ListenTogetherPacket` WebSocket 协议（附带可一键部署的 `Scripts/listen-together-worker.js`），支持跨 Windows / Android / Mac / iPhone / iPad 建房、邀请链接、成员列表、表情互动与实时聊天。
 - **本地同步与一键备份（免重登账号）**：支持导出/导入 `.codabackup` 备份文件（恢复账号登录态、设置、歌单与听歌记录，兼容救回 Apple `.codabackup` 账号）。
-- **Coda AI 助手（产品知识库 + 一键直达）**：主页右下角悬浮入口，内置离线秒答知识库（0 Token 不限次）+ 可选 DeepSeek-V4.1-Flash 代理（`Scripts/coda-ai-worker.js`，每人每天 7 次、北京时间 08:00 重置、15s 冷却），命中功能一键直达并引导反馈至 GitHub / 作者主页 `91vrvd`。
+- **7obuAI助手（产品知识库 + 一键直达 + 支持自带 Key）**：主页右下角悬浮入口，内置离线秒答知识库（0 Token 不限次）+ 支持接入 `deepseek-v4.1-flash` 代理（`Scripts/coda-ai-worker.js`，免费档每人每天 7 次、北京时间 08:00 重置、15s 冷却；支持在弹窗右上角 ⚙️ 填入自己的 API Key 无限畅用），命中功能一键直达并引导反馈至 GitHub / 作者主页 `91vrvd`。
 
 - **统一插件与音源生态**：内置 Coda Plugin SDK v1 宿主与 LX 2.0 自定义音源运行时（支持延迟测速排序、防低码率抢跑、GitHub Token 防 403）。
 - **母带级实时音频引擎**：AudioWorklet 32-bit 浮点 DSP（10 段 EQ、30 套音效预设、WSOLA 独立变调不变速、电子管、3D 双耳、8D 环绕、影院全景声、双盘位 AutoMix 混音）。

@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Coda AI Product Knowledge Assistant for Windows & Android.
-// ZERO hardcoded API keys! Fill in `endpointURL` (recommended: Cloudflare Worker proxy from
-// `Scripts/coda-ai-worker.js`) when ready to enable live DeepSeek-V4.1-Flash replies.
+// 7obuAI助手 (Product Knowledge Base + MegaSeek/OpenAI-compatible AI + BYOK).
+// ZERO hardcoded API keys in git! Built-in free tier is injected via Vite env / GitHub Actions secrets.
 
 export const AI_CONFIG = {
-  endpointURL: '',
-  apiKey: '',
-  model: 'DeepSeek-V4.1-Flash',
+  endpointURL: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_CODA_AI_ENDPOINT) || '',
+  apiKey: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_CODA_AI_API_KEY) || '',
+  model: (typeof import.meta !== 'undefined' && import.meta.env?.VITE_CODA_AI_MODEL) || 'deepseek-v4.1-flash',
+  builtInUnlimited:
+    typeof import.meta !== 'undefined' &&
+    ['true', '1', 'yes'].includes(String(import.meta.env?.VITE_CODA_AI_UNLIMITED || '').toLowerCase()),
+  megaseekBaseURL: 'https://api.megaseek.dev/v1',
   dailyLimit: 7,
   cooldownMs: 15_000,
   maxInputChars: 220,
-  maxOutputTokens: 360,
+  maxOutputTokens: 700,
   issueRepository: '91vrvd/Coda-CrossPlatform',
   authorGitHubURL: 'https://github.com/91vrvd',
 };
@@ -19,6 +22,9 @@ export const AI_STORAGE_KEYS = {
   dayUTC: 'coda_ai_quota_day_utc_v1',
   used: 'coda_ai_quota_used_v1',
   lastAskMs: 'coda_ai_last_ask_ms_v1',
+  customBaseURL: 'coda_ai_custom_base_url_v1',
+  customAPIKey: 'coda_ai_custom_api_key_v1',
+  customModel: 'coda_ai_custom_model_v1',
 };
 
 export const AI_HOT_QUESTIONS = [
@@ -100,19 +106,21 @@ export const AI_KNOWLEDGE_BASE = [
   },
 ];
 
-export const AI_SYSTEM_PROMPT = `你是「Coda AI 助手」，Coda Studio 跨平台音乐客户端内置的产品知识库客服。
+export const AI_SYSTEM_PROMPT = `你是「7obuAI助手」，本音乐客户端内置的产品知识库客服。
 严格规则：
-1. 只回答与 Coda 功能、设置位置、报错排查、换机备份及作者 91vrvd 开源工具生态相关的问题。
-2. 遇到与 Coda 无关的闲聊/写代码/算题/新闻问题，礼貌拒绝并引导回 App 使用问题。
+1. 只回答与本 App 功能、设置位置、报错排查、换机备份及作者 91vrvd 开源工具生态相关的问题。
+2. 遇到无关闲聊、写代码、算题或新闻问题，礼貌拒绝并引导回 App 使用问题。
 3. 回复简短大白话，不超过 180 个汉字，并在末尾附带匹配的 [ACTION:<id>] 标签。
 4. 用户反馈 Bug、闪退或提新功能时，附带 [ACTION:openGitHubIssue] 与 [ACTION:openAuthorGitHub]（推荐关注作者 91vrvd GitHub 主页，持续更新好玩实用的小工具与工具箱）。`;
 
-export function utcDayString(nowMs = Date.now()) {
-  const d = new Date(nowMs);
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(d.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+export function normalizeAIEndpointURL(raw) {
+  let clean = String(raw || '').trim().replace(/\/+$/, '');
+  if (!clean) return '';
+  const lower = clean.toLowerCase();
+  if (lower.endsWith('/ask') || lower.endsWith('/chat/completions')) return clean;
+  if (lower.endsWith('/v1')) return `${clean}/chat/completions`;
+  if (lower.includes('workers.dev')) return `${clean}/ask`;
+  return `${clean}/v1/chat/completions`;
 }
 
 function getSafeStorage(storage) {
@@ -122,6 +130,64 @@ function getSafeStorage(storage) {
   } catch {
     return null;
   }
+}
+
+export function readCustomAIConfig(storage) {
+  const store = getSafeStorage(storage);
+  if (!store) return { baseURL: '', apiKey: '', model: '' };
+  return {
+    baseURL: store.getItem(AI_STORAGE_KEYS.customBaseURL) || '',
+    apiKey: store.getItem(AI_STORAGE_KEYS.customAPIKey) || '',
+    model: store.getItem(AI_STORAGE_KEYS.customModel) || '',
+  };
+}
+
+export function saveCustomAIConfig({ baseURL = '', apiKey = '', model = '' }, storage) {
+  const store = getSafeStorage(storage);
+  if (!store) return;
+  store.setItem(AI_STORAGE_KEYS.customBaseURL, String(baseURL).trim());
+  store.setItem(AI_STORAGE_KEYS.customModel, String(model).trim());
+  if (String(apiKey).trim()) {
+    store.setItem(AI_STORAGE_KEYS.customAPIKey, String(apiKey).trim());
+  }
+}
+
+export function clearCustomAIConfig(storage) {
+  const store = getSafeStorage(storage);
+  if (!store) return;
+  store.removeItem(AI_STORAGE_KEYS.customBaseURL);
+  store.removeItem(AI_STORAGE_KEYS.customAPIKey);
+  store.removeItem(AI_STORAGE_KEYS.customModel);
+}
+
+export function resolveActiveAIConfig(custom, builtIn = AI_CONFIG) {
+  const c = custom || { baseURL: '', apiKey: '', model: '' };
+  const cKey = String(c.apiKey || '').trim();
+  if (cKey) {
+    const endpointURL = normalizeAIEndpointURL(c.baseURL) || normalizeAIEndpointURL(builtIn.endpointURL) || normalizeAIEndpointURL(AI_CONFIG.megaseekBaseURL);
+    return {
+      endpointURL,
+      apiKey: cKey,
+      model: String(c.model || '').trim() || builtIn.model || 'deepseek-v4.1-flash',
+      isCustomBYOK: true,
+      isUnlimited: true,
+    };
+  }
+  return {
+    endpointURL: normalizeAIEndpointURL(builtIn.endpointURL),
+    apiKey: String(builtIn.apiKey || '').trim(),
+    model: String(builtIn.model || '').trim() || 'deepseek-v4.1-flash',
+    isCustomBYOK: false,
+    isUnlimited: Boolean(builtIn.builtInUnlimited),
+  };
+}
+
+export function utcDayString(nowMs = Date.now()) {
+  const d = new Date(nowMs);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 export function getRemainingAIQuota(nowMs = Date.now(), storage) {
@@ -202,7 +268,7 @@ export function buildOfflineAIAnswer(query) {
     return { text, actions: best.actions, isOffline: true };
   }
   return {
-    text: '我主要解答 Coda 的功能开关、设置位置与使用问题。可以试试问「高斯模糊」「听歌识曲」「本地同步」「一起听」，或去 GitHub 提交反馈与新功能建议（也欢迎关注作者 91vrvd 主页，持续更新好玩实用的小工具和工具箱）。',
+    text: '我主要解答本 App 的功能开关、设置位置与使用问题。可以试试问「高斯模糊」「听歌识曲」「本地同步」「一起听」，或去 GitHub 提交反馈与新功能建议（也欢迎关注作者 91vrvd 主页，持续更新好玩实用的小工具和工具箱）。',
     actions: ['openSettingsPrefs', 'openGitHubIssue', 'openAuthorGitHub'],
     isOffline: true,
   };
