@@ -1,33 +1,62 @@
 <div align="center">
 
-<p>← <a href="https://github.com/91vrvd/Coda#下载">返回 Coda 7obu 增强版主页 · 全平台下载</a></p>
-
-<img src="docs/assets/icon.png" width="80" height="80" alt="Coda 7obu 增强版图标">
+<img src="docs/assets/icon.png" width="88" height="88" alt="Coda 7obu 增强版图标">
 
 # Coda 7obu 增强版 · Windows / Android
 
-Windows 10/11 与 Android 8.0+ 跨平台开源音乐客户端，与 Apple 端同号同步维护。
+开源跨平台音乐客户端，覆盖 Windows 10/11 与 Android 8.0+，独立维护并与 Apple 端同号同步。
 
 基于 [Wow-CaiCai/Coda](https://github.com/Wow-CaiCai/Coda) 与 [91vrvd/Coda](https://github.com/91vrvd/Coda)（AGPL-3.0）
 
 **中文** | [English](README_EN.md)
 
 [![AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](LICENSE)
-
-<p><a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/latest"><b>前往最新 Release 下载（Windows / Android）</b></a></p>
+[![Platforms](https://img.shields.io/badge/Platform-Windows_%7C_Android-black?style=flat-square)](#下载)
 
 </div>
 
 ---
 
+## 下载
+
+<!-- DOWNLOADS:START -->
+**最新版本：v1.6.0 · Windows & Android**
+
+<table width="100%">
+<tr>
+<td width="50%" valign="top">
+<b>Windows</b><br>
+Windows 10 / 11（64 位）<br>
+<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.6.0/Coda-Studio-1.6.0-win-x64-Setup.exe"><b>安装版</b></a> · <a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.6.0/Coda-Studio-1.6.0-win-x64-Portable.exe"><b>便携版</b></a>
+</td>
+<td width="50%" valign="top">
+<b>Android</b><br>
+Android 8.0+（API 26–34）<br>
+<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.6.0/Coda-Studio-1.6.0-android.apk"><b>下载 APK</b></a>
+</td>
+</tr>
+</table>
+
+<sub>累计下载 36 · Windows 16 · Android 20 · 每日更新</sub>
+<!-- DOWNLOADS:END -->
+
+> 需要 iPhone / iPad / macOS 原生版？请前往 Apple 端独立仓库：[91vrvd/Coda](https://github.com/91vrvd/Coda)
+
+## 功能一览
+
+本软件面向 Windows 10/11 与 Android 8.0+ 提供开源跨平台音乐体验，聚集了：**统一五模式播控（顺序/列表循环/单曲循环/随机/漫游）与不打断当前曲目的快捷歌单切换**、**智能本地音乐漫游与跨语言歌曲匹配**、**主页「7obuAI助手」（常见功能离线秒答 + 每日免费问答/自带 Key）与设置精准搜索**、**`.codabackup` 免重登本地备份恢复（兼容导入 Apple 端备份账号）**、**局域网安全配对同步与跨端「一起听」实时房间（互通 Apple 端）**、**自定义背景壁纸与透明度/模糊度调节**、**全部/本机/云端三维度听歌报告与外部听歌历史导入**、**AudioWorklet 母带 DSP 音效引擎**、**Windows 桌面透明歌词与全局快捷键**、**Android 原生后台播控与锁屏通知**、**三档自动播放策略、轻量省电模式与闪退一键上报**。
+
+**v1.6.0 新增**：全端版本号统一为 v1.6.0、主页「7obuAI助手」、统一五模式播控与快捷歌单切换、智能本地音乐漫游、`.codabackup` 免重登备份（兼容导入 Apple 端账号）、自定义背景壁纸与高斯模糊、听歌报告全部/本机/云端三维度、跨端「一起听」同步房间、三档自动播放/设置搜索/省电模式与闪退一键上报。
+
 ## 核心功能
 
 - **统一五模式播控与快捷歌单切换**：顺序播放、列表循环、单曲循环、随机播放、音乐漫游五种模式清晰互斥，支持搜索与不打断当前曲目的歌单切换。
-- **7obuAI助手与设置搜索**：常见功能离线秒答、免费额度在线问答（支持自带 API Key），一键直达对应设置项。
+- **7obuAI助手与设置搜索**：常见功能离线秒答、每日免费在线问答（支持自带 API Key），一键直达对应设置项。
 - **本地同步与免重登备份**：支持 `.codabackup` 备份导出导入（兼容导入 Apple 端备份账号），同时支持局域网同步与跨端「一起听」房间。
-- **自定义壁纸与听歌报告三维度**：支持本地选图、透明度与模糊度调节（已修复 Android 选图），分别查看全部 / 本机 / 云端听歌时长。
-- **跨语言匹配、母带 DSP 与省电模式**：内置 AudioWorklet 音效引擎、桌面透明歌词、全局快捷键、崩溃一键上报及 Android 原生后台播控服务。
-- **合规声明**：本公开版不包含任何内置第三方插件、音源脚本或硬编码 API Key，平台能力由用户自行安装的插件提供。
+- **自定义壁纸与三维度听歌报告**：支持本地选图与透明度/模糊度调节，分别查看全部 / 本机 / 云端听歌时长并导入外部听歌历史。
+- **母带 DSP、桌面歌词与后台播控**：内置 AudioWorklet 音效引擎、跨语言匹配、Windows 桌面透明歌词与全局快捷键、省电模式、崩溃一键上报及 Android 原生后台播控服务。
+
+<sub>合规声明：本公开版不包含任何内置第三方插件、音源脚本或硬编码 API Key，平台能力由用户自行安装的插件提供。</sub>
 
 ## 系统要求
 
@@ -44,7 +73,7 @@ Windows 10/11 与 Android 8.0+ 跨平台开源音乐客户端，与 Apple 端同
 | `src/` | Windows & Android 共享 React 前端与移动端 UI |
 | `public/` | AudioWorklet DSP 与图标资源 |
 | `android/` | Capacitor Android 原生工程与后台媒控服务 |
-| `.github/workflows/` | Windows 与 Android 自动打包工作流 |
+| `.github/workflows/` | Windows / Android 自动打包与下载区更新工作流 |
 
 ## 从源码构建
 
@@ -66,7 +95,7 @@ cd android && ./gradlew assembleDebug
 <p align="center">
   <a href="LICENSE">AGPL-3.0</a> ·
   致谢 <a href="https://github.com/Wow-CaiCai/Coda">Wow-CaiCai/Coda</a> ·
-  <a href="https://github.com/91vrvd/Coda">Apple 主仓</a> ·
+  <a href="https://github.com/91vrvd/Coda">Apple 端独立仓库</a> ·
   <a href="https://github.com/91vrvd/Coda-CrossPlatform/issues">问题反馈</a> ·
   <a href="https://ifdian.net/a/91vrvd">爱发电赞助</a>
 </p>

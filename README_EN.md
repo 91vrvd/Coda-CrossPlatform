@@ -1,33 +1,62 @@
 <div align="center">
 
-<p>← <a href="https://github.com/91vrvd/Coda/blob/main/README_EN.md#downloads">Back to Coda 7obu Enhanced Home · All Platforms</a></p>
-
-<img src="docs/assets/icon.png" width="80" height="80" alt="Coda 7obu Enhanced icon">
+<img src="docs/assets/icon.png" width="88" height="88" alt="Coda 7obu Enhanced icon">
 
 # Coda 7obu Enhanced · Windows / Android
 
-Open-source cross-platform music client for Windows 10/11 and Android 8.0+, version-synced with the Apple apps.
+Open-source cross-platform music client for Windows 10/11 and Android 8.0+, maintained independently with unified version numbers alongside the Apple apps.
 
 Based on [Wow-CaiCai/Coda](https://github.com/Wow-CaiCai/Coda) and [91vrvd/Coda](https://github.com/91vrvd/Coda) (AGPL-3.0)
 
 [中文](README.md) | **English**
 
 [![AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](LICENSE)
-
-<p><a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/latest"><b>Download Latest Release (Windows / Android)</b></a></p>
+[![Platforms](https://img.shields.io/badge/Platform-Windows_%7C_Android-black?style=flat-square)](#downloads)
 
 </div>
 
 ---
 
+## Downloads
+
+<!-- DOWNLOADS:START -->
+**Latest Release: v1.6.0 · Windows & Android**
+
+<table width="100%">
+<tr>
+<td width="50%" valign="top">
+<b>Windows</b><br>
+Windows 10 / 11 (64-bit)<br>
+<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.6.0/Coda-Studio-1.6.0-win-x64-Setup.exe"><b>Installer</b></a> · <a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.6.0/Coda-Studio-1.6.0-win-x64-Portable.exe"><b>Portable</b></a>
+</td>
+<td width="50%" valign="top">
+<b>Android</b><br>
+Android 8.0+ (API 26–34)<br>
+<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.6.0/Coda-Studio-1.6.0-android.apk"><b>Download APK</b></a>
+</td>
+</tr>
+</table>
+
+<sub>Total downloads 36 · Windows 16 · Android 20 · Updated daily</sub>
+<!-- DOWNLOADS:END -->
+
+> Looking for the native iPhone / iPad / macOS app? Visit the standalone Apple repository: [91vrvd/Coda](https://github.com/91vrvd/Coda)
+
+## Features at a Glance
+
+Built for Windows 10/11 and Android 8.0+, this standalone cross-platform music client brings together: **unified 5-mode playback (Sequence / List Loop / Single Loop / Shuffle / Roaming) & non-interruptive quick playlist switching**, **smart local Music Roaming & cross-script track matching**, **built-in 7obu AI Assistant (offline FAQ + daily free AI queries / BYOK) & direct Settings search**, **re-login-free `.codabackup` backup/restore (imports Apple backups too)**, **secure LAN sync & cross-platform Listen Together rooms (interoperable with Apple)**, **custom wallpapers with opacity/blur controls**, **All / Local / Cloud 3-scope Listening Report & external history import**, **AudioWorklet mastering DSP engine**, **Windows transparent desktop lyrics & global hotkeys**, **Android native foreground media service & lock screen controls**, **3-tier autoplay, power-saving mode & one-tap crash reporting**.
+
+**New in v1.6.0**: Unified versioning at v1.6.0 across all platforms, built-in 7obu AI Assistant, unified 5-mode controls & quick playlist switcher, smart local Music Roaming, `.codabackup` re-login-free backup (compatible with Apple exports), custom wallpaper & blur, 3-scope Listening Report, cross-platform Listen Together rooms, 3-tier autoplay, Settings search, power-saving mode, and crash reporting.
+
 ## Highlights
 
-- **Unified 5-mode playback & quick playlist switcher**: Sequence, List Loop, Single Loop, Shuffle, and Roaming with non-interruptive playlist switching.
+- **Unified 5-mode playback & quick playlist switcher**: Sequence, List Loop, Single Loop, Shuffle, and Roaming with search and non-interruptive playlist switching.
 - **7obu AI Assistant & Settings Search**: Offline product FAQ plus daily free AI queries (BYOK supported) with direct links to Settings.
 - **Local Sync & `.codabackup` backup**: Restore accounts, settings, playlists, and history without signing in again (imports Apple backups too), plus LAN sync and cross-platform Listen Together rooms.
-- **Custom wallpaper & 3-scope Listening Report**: Adjust opacity and blur with fixed Android image picking, and split All / Local / Cloud listening time.
-- **AudioWorklet DSP, cross-script matching & crash reporting**: Includes desktop lyrics, global hotkeys, power-saving mode, and Android native foreground media playback.
-- **Compliance**: Zero built-in third-party plugins, audio source scripts, or hardcoded API keys.
+- **Custom wallpaper & 3-scope Listening Report**: Choose local images with opacity/blur adjustments, split All / Local / Cloud listening time, and import external history.
+- **AudioWorklet DSP, desktop lyrics & background playback**: Includes cross-script matching, Windows floating lyrics and global hotkeys, power-saving mode, crash reporting, and Android native foreground media playback.
+
+<sub>Compliance: zero built-in third-party plugins, audio source scripts, or hardcoded API keys. Platform services come from plugins installed by the user.</sub>
 
 ## Requirements
 
@@ -44,7 +73,7 @@ Based on [Wow-CaiCai/Coda](https://github.com/Wow-CaiCai/Coda) and [91vrvd/Coda]
 | `src/` | Shared React frontend and mobile UI |
 | `public/` | AudioWorklet DSP and icons |
 | `android/` | Capacitor Android native project and media service |
-| `.github/workflows/` | Automated Windows & Android build workflows |
+| `.github/workflows/` | Automated Windows / Android build & downloads update workflows |
 
 ## Build from Source
 
@@ -66,7 +95,7 @@ cd android && ./gradlew assembleDebug
 <p align="center">
   <a href="LICENSE">AGPL-3.0</a> ·
   Based on <a href="https://github.com/Wow-CaiCai/Coda">Wow-CaiCai/Coda</a> ·
-  <a href="https://github.com/91vrvd/Coda">Apple Main Repo</a> ·
+  <a href="https://github.com/91vrvd/Coda">Apple Standalone Repo</a> ·
   <a href="https://github.com/91vrvd/Coda-CrossPlatform/issues">Issues</a> ·
   <a href="https://ifdian.net/a/91vrvd">Sponsor</a>
 </p>
