@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { APP_VERSION } from '../version.js';
 // Full `window.codaAPI` implementation for Android (Capacitor + Kotlin CodaNativePlugin) and Web Preview.
 import QRCode from 'qrcode';
 import { Clipboard } from '@capacitor/clipboard';
@@ -604,8 +605,8 @@ export function installAndroidBridgeIfNeeded() {
     recognizePCM8k: async () => ({ ok: false, matches: [], error: 'Android 端听歌识曲正在接入原生录音桥接' }),
 
     // Remote Announcement, Updater & Safe External Open
-    fetchAnnouncement: () => fetchAnnouncementAndroid('0.2.2'),
-    checkAppUpdate: () => checkAppUpdateAndroid('0.2.2', store.githubToken),
+    fetchAnnouncement: () => fetchAnnouncementAndroid(APP_VERSION),
+    checkAppUpdate: () => checkAppUpdateAndroid(APP_VERSION, store.githubToken),
     openExternal: async (url) => {
       if (!/^https?:\/\//i.test(String(url || ''))) return false;
       if (isAndroidNative()) {

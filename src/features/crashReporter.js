@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { APP_VERSION } from '../version.js';
 // Automatic crash / unhandled error capture & anti-spam GitHub Issue reporter.
 
 export const CRASH_DEFAULT_REPO = '91vrvd/Coda-CrossPlatform';
@@ -69,7 +70,7 @@ export function setCrashPromptDisabled(disabled, storage) {
 export function formatCrashReportText(report) {
   return [
     '## Crash Summary',
-    `- Version: \`${report.appVersion || '0.3.0'}\``,
+    `- Version: \`${report.appVersion || APP_VERSION}\``,
     `- Platform: ${report.platform || 'CrossPlatform'}`,
     `- Kind: \`${report.kind || 'Error'}\` (\`${report.fingerprint || '00000000'}\`)`,
     `- Time: ${report.timestamp || new Date().toISOString()}`,
@@ -91,7 +92,7 @@ export function buildCrossPlatformIssueURL(
 ) {
   const cleanRepo = String(repository || CRASH_DEFAULT_REPO).replace(/^\/+|\/+$/g, '');
   if (!cleanRepo) return '';
-  const title = `[Crash] ${report.kind || 'Error'} v${report.appVersion || '0.3.0'} [${report.fingerprint || '00000000'}]`;
+  const title = `[Crash] ${report.kind || 'Error'} v${report.appVersion || APP_VERSION} [${report.fingerprint || '00000000'}]`;
   let body = formatCrashReportText(report);
   if (body.length > maxBodyChars) {
     body = `${body.slice(0, maxBodyChars)}\n...\n\`\`\`\n（完整日志已复制到剪贴板，可直接粘贴补充）`;
@@ -124,7 +125,7 @@ export function recordPendingCrash(kind, errorOrDetail, meta = {}, storage) {
     fingerprint,
     kind: kind || 'RuntimeError',
     detail: detail.slice(0, 6000),
-    appVersion: meta.appVersion || '0.3.0',
+    appVersion: meta.appVersion || APP_VERSION,
     platform: meta.platform || 'CrossPlatform',
     userAgent:
       meta.userAgent ||
@@ -178,7 +179,7 @@ export function consumePendingCrashIfEligible(now = Date.now(), storage) {
   return report;
 }
 
-export function installGlobalCrashHandlers({ appVersion = '0.3.0', platform = 'CrossPlatform' } = {}) {
+export function installGlobalCrashHandlers({ appVersion = APP_VERSION, platform = 'CrossPlatform' } = {}) {
   if (typeof window === 'undefined') return () => {};
   const onError = (event) => {
     const err = event?.error || event?.message || 'Unknown window error';

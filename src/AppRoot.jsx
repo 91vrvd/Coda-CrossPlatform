@@ -11,7 +11,7 @@ import QuickPlaylistSwitcherModal from './features/QuickPlaylistSwitcherModal.js
 import { getPlaybackModeMeta } from './features/playbackModeEngine.js';
 import { detectPlatform } from './platform/detect.js';
 
-const APP_VERSION = '0.3.0';
+import { APP_VERSION } from './version.js';
 
 export default function AppRoot() {
   useEffect(() => {

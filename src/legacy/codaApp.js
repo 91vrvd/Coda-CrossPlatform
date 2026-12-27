@@ -1,3 +1,4 @@
+import { APP_VERSION } from '../version.js';
 import { PLAYBACK_MODES, getPlaybackModeMeta, resolveNextTrackIndex, loadPersistedPlaybackMode, savePersistedPlaybackMode } from '../features/playbackModeEngine.js';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Reconstructed readable React 19 UI module from Coda Studio 0.2.1
@@ -5751,7 +5752,7 @@ const ja = ({ embedded: t = false }) => {
         e.jsx("button", { className: "btn btn-primary", onClick: () => {
           try {
             const st = d.getState();
-            const arch = codaBuildBackup(st, { appVersion: "0.3.0" });
+            const arch = codaBuildBackup(st, { appVersion: APP_VERSION });
             const blob = new Blob([JSON.stringify(arch, null, 2)], { type: "application/json" });
             const url = URL.createObjectURL(blob);
             const a2 = document.createElement("a");

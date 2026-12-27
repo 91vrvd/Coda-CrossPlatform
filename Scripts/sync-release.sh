@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Sync release helper: bumps Windows/Android version, verifies build, pushes tag to trigger CI,
 # and optionally syncs version labels on 91vrvd/91vrvd profile README.md.
-# Usage: bash Scripts/sync-release.sh <cross_version> [apple_version]
+# Usage: bash Scripts/sync-release.sh <version>
+# 版本号规则：Windows / Android 与 Apple 端（91vrvd/Coda）始终使用同一个版本号。
 set -euo pipefail
 
 CROSS_VER="${1:-}"
@@ -15,6 +16,18 @@ fi
 
 CROSS_VER="${CROSS_VER#v}"
 APPLE_VER="${APPLE_VER#v}"
+if [ -z "$APPLE_VER" ]; then APPLE_VER="$CROSS_VER"; fi
+if [ "$APPLE_VER" != "$CROSS_VER" ]; then
+  echo "ERROR: 版本号必须与 Apple 端一致（收到 Win/Android=${CROSS_VER}，Apple=${APPLE_VER}）"
+  exit 1
+fi
+APPLE_LATEST="$(gh api repos/91vrvd/Coda/releases/latest --jq .tag_name 2>/dev/null || true)"
+APPLE_LATEST="${APPLE_LATEST#v}"
+if [ -n "$APPLE_LATEST" ] && [ "$APPLE_LATEST" != "$CROSS_VER" ]; then
+  echo "WARN: Apple 端最新 Release 是 v${APPLE_LATEST}，与本次 v${CROSS_VER} 不一致。确认 Apple 端会同步发布同版本后再继续。"
+  read -r -p "继续？[y/N] " ans
+  [ "$ans" = "y" ] || exit 1
+fi
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
 
@@ -31,6 +44,9 @@ let gradle = fs.readFileSync('android/app/build.gradle', 'utf8');
 gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode ${VER_CODE}');
 gradle = gradle.replace(/versionName\s+\"[^\"]+\"/, 'versionName \"${CROSS_VER}\"');
 fs.writeFileSync('android/app/build.gradle', gradle);
+let ver = fs.readFileSync('src/version.js', 'utf8');
+ver = ver.replace(/APP_VERSION = '[^']+'/, \"APP_VERSION = '${CROSS_VER}'\");
+fs.writeFileSync('src/version.js', ver);
 "
 
 echo "==> Running local verification (Electron syntax + Vite build)"
@@ -38,11 +54,15 @@ npm run check:electron
 npm run build
 
 echo "==> Committing and pushing v${CROSS_VER} to trigger Windows & Android CI"
-git add package.json android/app/build.gradle
+git add package.json android/app/build.gradle src/version.js
 git commit -m "release(v${CROSS_VER}): sync release for Windows 10/11 & Android 8.0+"
 git push origin main
-git tag -f -a "v${CROSS_VER}" -m "Coda Studio Cross-Platform v${CROSS_VER} (Windows 10/11 & Android 8.0+)"
-git push -f origin "v${CROSS_VER}"
+if git rev-parse -q --verify "refs/tags/v${CROSS_VER}" >/dev/null || git ls-remote --exit-code --tags origin "v${CROSS_VER}" >/dev/null 2>&1; then
+  echo "ERROR: 标签 v${CROSS_VER} 已存在，不覆盖已发布版本。"
+  exit 1
+fi
+git tag -a "v${CROSS_VER}" -m "Coda 7obu 增强版 v${CROSS_VER} (Windows 10/11 & Android 8.0+)"
+git push origin "v${CROSS_VER}"
 
 echo "==> Syncing GitHub profile README (91vrvd/91vrvd)"
 python3 - <<PY

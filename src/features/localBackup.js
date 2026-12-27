@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { APP_VERSION } from '../version.js';
 // One-tap local backup export/import for Windows & Android (no re-login needed).
 
 export const LOCAL_BACKUP_SCHEMA_VERSION = 1;
@@ -8,7 +9,7 @@ export function buildLocalBackupArchive(state = {}, extra = {}) {
   return {
     schemaVersion: LOCAL_BACKUP_SCHEMA_VERSION,
     platform: extra.platform || 'crossplatform',
-    appVersion: extra.appVersion || '0.3.0',
+    appVersion: extra.appVersion || APP_VERSION,
     exportedAt: new Date().toISOString(),
     accounts: s.accounts || {},
     pluginRepos: Array.isArray(s.pluginRepos) ? s.pluginRepos : [],

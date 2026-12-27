@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { APP_VERSION } from '../version.js';
 import React, { Component, useEffect, useState } from 'react';
 import {
   buildCrossPlatformIssueURL,
@@ -43,7 +44,7 @@ export class CrashErrorBoundary extends Component {
     const plat = detectPlatform();
     const detail = `${error?.name || 'ReactError'}: ${error?.message || error}\n${info?.componentStack || error?.stack || ''}`;
     const report = recordPendingCrash('ReactBoundary', detail, {
-      appVersion: this.props.appVersion || '0.3.0',
+      appVersion: this.props.appVersion || APP_VERSION,
       platform: plat.isAndroid ? 'Android' : plat.isWindows ? 'Windows' : 'Desktop',
     });
     this.setState({ report });
@@ -80,7 +81,7 @@ export class CrashErrorBoundary extends Component {
   }
 }
 
-export default function CrashReportModal({ appVersion = '0.3.0', onToast }) {
+export default function CrashReportModal({ appVersion = APP_VERSION, onToast }) {
   const [report, setReport] = useState(null);
 
   useEffect(() => {

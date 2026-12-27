@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { APP_VERSION } from '../../version.js';
 // Multi-platform HD MV resolver, official chorus lookup, AMLL TTML lyrics, and remote announcement/updater for Android.
 import { nativeFetchJson, nativeHttp } from './httpClient.js';
 
@@ -241,7 +242,7 @@ export async function fetchLyricsAndroid(track) {
   }
 }
 
-export async function fetchAnnouncementAndroid(currentVersion = '0.2.2') {
+export async function fetchAnnouncementAndroid(currentVersion = APP_VERSION) {
   for (const url of ANNOUNCEMENT_URLS) {
     try {
       const data = await nativeFetchJson(url, { Accept: 'application/json' }, 7000);
@@ -259,7 +260,7 @@ export async function fetchAnnouncementAndroid(currentVersion = '0.2.2') {
   return { enabled: false, announcement: null };
 }
 
-export async function checkAppUpdateAndroid(currentVersion = '0.2.2', githubToken = '') {
+export async function checkAppUpdateAndroid(currentVersion = APP_VERSION, githubToken = '') {
   try {
     const headers = { Accept: 'application/json' };
     if (githubToken) headers.Authorization = `Bearer ${githubToken}`;
