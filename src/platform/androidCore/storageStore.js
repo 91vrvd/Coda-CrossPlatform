@@ -270,7 +270,7 @@ export class AndroidStorageStore {
       this.data.accounts[sourceId] = payload;
     }
     await this.persist();
-    return true;
+    return { ...this.data.accounts };
   }
 
   async recordTombstone(kind, key) {
@@ -285,6 +285,7 @@ export class AndroidStorageStore {
     await this.ensureLoaded();
     const t = this.githubToken || '';
     return {
+      hasToken: Boolean(t),
       configured: Boolean(t),
       masked: t ? `${t.slice(0, 4)}****${t.slice(-4)}` : '',
     };
@@ -297,9 +298,9 @@ export class AndroidStorageStore {
     return this.getGithubTokenStatus();
   }
 
-  async listTransfers() {
+  async listTransfers(limit) {
     await this.ensureLoaded();
-    return this.transfers;
+    return limit > 0 ? this.transfers.slice(0, limit) : this.transfers;
   }
 
   async saveTransfer(record) {

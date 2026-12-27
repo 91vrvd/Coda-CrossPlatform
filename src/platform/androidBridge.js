@@ -7,7 +7,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { CodaNative, isAndroidNative, nativeFetchJson, nativeHttp } from './androidCore/httpClient.js';
 import { AndroidStorageStore } from './androidCore/storageStore.js';
 import { AndroidPluginHost } from './androidCore/pluginHostAndroid.js';
-import { AndroidLXRuntime } from './androidCore/lxRuntimeAndroid.js';
+import { AndroidLXRuntime, discoverLXAndroid } from './androidCore/lxRuntimeAndroid.js';
 import {
   checkAppUpdateAndroid,
   fetchAnnouncementAndroid,
@@ -365,8 +365,15 @@ export function installAndroidBridgeIfNeeded() {
     savePlaybackSync: (pb) => { store.savePlayback(pb).catch(() => {}); return true; },
     saveAccount: (sourceId, payload) => store.saveAccount(sourceId, payload),
     restoreAccount: async (sourceId) => {
+      await initReadyPromise;
       const all = await store.getAll();
-      return all.accounts?.[sourceId] || null;
+      const account = all.accounts?.[sourceId] || null;
+      if (account?.credentials && pluginHost.hasCapability(sourceId, 'auth@1', 'restoreSession')) {
+        try {
+          await pluginHost.invoke(sourceId, 'auth@1', 'restoreSession', [account.credentials]);
+        } catch { /* ignore */ }
+      }
+      return account;
     },
     exportAccountsClipboard: async () => {
       const all = await store.getAll();
@@ -375,13 +382,47 @@ export function installAndroidBridgeIfNeeded() {
       return count;
     },
     importAccountsClipboard: async () => {
+      await initReadyPromise;
       const txt = await bridge.readClipboard();
       const parsed = JSON.parse(txt || '{}');
-      for (const [k, v] of Object.entries(parsed)) await store.saveAccount(k, v);
-      return Object.keys(parsed).length;
+      const incoming = parsed?.accounts && typeof parsed.accounts === 'object' && !Array.isArray(parsed.accounts)
+        ? parsed.accounts
+        : parsed;
+      if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+        throw new Error('登录备份无效');
+      }
+      let restored = 0;
+      let latestAccounts = {};
+      for (const [k, v] of Object.entries(incoming)) {
+        latestAccounts = await store.saveAccount(k, v);
+        if (v?.credentials && pluginHost.hasCapability(k, 'auth@1', 'restoreSession')) {
+          try {
+            await pluginHost.invoke(k, 'auth@1', 'restoreSession', [v.credentials]);
+            restored++;
+          } catch { /* ignore */ }
+        }
+      }
+      return { total: Object.keys(incoming).length, restored, accounts: latestAccounts };
     },
     recordTombstone: (kind, key) => store.recordTombstone(kind, key),
-    getStorageStats: async () => ({ cacheBytes: 0, cacheMaxMB: 512, sqliteEnabled: false, platform: 'android' }),
+    getStorageStats: async () => {
+      await initReadyPromise;
+      const all = await store.getAll();
+      const mediaCount = (all.localTracks?.length || 0) + (all.downloadedTracks?.length || 0);
+      return {
+        db: {
+          engine: 'indexeddb',
+          mediaCount,
+          transferCount: store.transfers?.length || 0,
+          dbBytes: 0,
+        },
+        playbackCache: { entries: 0, bytes: 0 },
+        cacheBytes: 0,
+        cacheMaxMB: 512,
+        sqliteEnabled: false,
+        platform: 'android',
+      };
+    },
     clearPlaybackCache: async () => true,
     updatePlaybackCacheConfig: async () => true,
 
@@ -405,8 +446,20 @@ export function installAndroidBridgeIfNeeded() {
     deleteDownloaded: async () => false,
     pruneMissingFiles: async () => ({ pruned: 0 }),
     relinkMissing: async () => ({ relinked: 0 }),
+    relinkMissingFiles: async () => ({ relinked: 0 }),
     relinkTrackFile: async () => false,
-    previewTagBackfill: async () => [],
+    onScanProgress: () => () => {},
+    onFullscreenChange: () => () => {},
+    onLyricsOptions: () => () => {},
+    onShortcut: () => () => {},
+    previewTagBackfill: async () => ({
+      eligible: 0,
+      estimatedBytes: 0,
+      skippedUserEdited: 0,
+      skippedMissing: 0,
+      skippedUnsupported: 0,
+      items: [],
+    }),
     runTagBackfill: async () => ({ updated: 0 }),
     pickWallpaperFile: async () => {
       if (typeof document === 'undefined') return null;
@@ -473,9 +526,12 @@ export function installAndroidBridgeIfNeeded() {
     },
 
     // Transfer history
-    listTransfers: () => store.listTransfers(),
+    listTransfers: (limit) => store.listTransfers(limit),
     saveTransfer: (r) => store.saveTransfer(r),
     deleteTransfer: (id) => store.deleteTransfer(id),
+    listTransferHistory: (limit) => store.listTransfers(limit),
+    saveTransferHistory: (r) => store.saveTransfer(r),
+    deleteTransferHistory: (id) => store.deleteTransfer(id),
 
     // Motion covers
     resolveMotionCover: async () => null,
@@ -510,17 +566,28 @@ export function installAndroidBridgeIfNeeded() {
       };
     },
     installPluginFile: async () => {
-      const files = await pickFileViaInput('.codaplugin,.zip');
-      if (!files.length) return pluginHost.listPlugins();
-      const buf = await files[0].arrayBuffer();
-      return pluginHost.installFromZipBuffer(buf);
+      const files = await pickFileViaInput('.codaplugin,.zip', true);
+      if (!files.length) return null;
+      const beforeIds = new Set(pluginHost.listPlugins().map((p) => p.id));
+      for (const f of files) {
+        const buf = await f.arrayBuffer();
+        await pluginHost.installFromZipBuffer(buf);
+      }
+      const after = pluginHost.listPlugins();
+      const added = after.filter((p) => !beforeIds.has(p.id));
+      return added.length ? added : after;
     },
     installPluginUrl: (url) => pluginHost.installFromUrl(url),
     setPluginEnabled: (id, enabled) => pluginHost.setEnabled(id, enabled),
     removePlugin: (id) => pluginHost.removePlugin(id),
     fetchPluginRepo: async (repoUrl) => {
       const headers = {};
-      if (store.githubToken && /github/i.test(repoUrl)) headers.Authorization = `Bearer ${store.githubToken}`;
+      try {
+        const u = new URL(String(repoUrl || ''));
+        if (store.githubToken && u.protocol === 'https:' && ['github.com', 'api.github.com', 'raw.githubusercontent.com'].includes(u.hostname.toLowerCase())) {
+          headers.Authorization = `Bearer ${store.githubToken}`;
+        }
+      } catch { /* ignore invalid url */ }
       return nativeFetchJson(repoUrl, headers, 12000);
     },
     importBundledPlugins: async () => ({ plugins: 0, lxSources: 0 }),
@@ -529,46 +596,93 @@ export function installAndroidBridgeIfNeeded() {
     // LX Sources
     listLXSources: async () => { await initReadyPromise; return lxRuntime.listSources(); },
     importLXFile: async () => {
-      const files = await pickFileViaInput('.js,.txt');
-      if (!files.length) return lxRuntime.listSources();
-      const code = await files[0].text();
-      return lxRuntime.importScriptText(code, files[0].name);
+      const files = await pickFileViaInput('.js,.txt', true);
+      if (!files.length) return null;
+      const imported = [];
+      for (const f of files) {
+        const code = await f.text();
+        imported.push(await lxRuntime.importScriptTextAndReturnMeta(code, f.name));
+      }
+      return imported;
     },
-    discoverLX: async (url) => [{ name: url.split('/').pop() || 'LX Source', url }],
+    discoverLX: (url) => discoverLXAndroid(url, store.githubToken),
     importLXUrl: (url) => lxRuntime.importFromUrl(url, store.githubToken),
     setLXEnabled: (id, enabled) => lxRuntime.setEnabled(id, enabled),
     removeLXSource: (id) => lxRuntime.remove(id),
     smartSortLXSources: () => lxRuntime.smartSort(),
     clearLXStats: () => lxRuntime.clearStats(),
-    benchmarkLXSources: async () => lxRuntime.listSources(),
+    benchmarkLXSources: () => lxRuntime.benchmarkLatency(),
     exportLXClipboard: async () => {
       const raw = await store.getLxRaw();
-      const text = JSON.stringify(raw?.scripts || {});
-      await bridge.copyText(text);
-      return Object.keys(raw?.scripts || {}).length;
+      const entries = Object.entries(raw?.scripts || {});
+      const scripts = entries.map(([id, s]) => ({
+        fileName: s?.filename || `${id}.js`,
+        code: s?.code || '',
+      })).filter((s) => s.code);
+      await bridge.copyText(JSON.stringify({ codaLxBundle: 1, exportedAt: Date.now(), scripts }));
+      return scripts.length;
     },
     importLXClipboard: async () => {
-      const txt = await bridge.readClipboard();
-      if (!txt) return lxRuntime.listSources();
-      if (txt.trim().startsWith('{')) {
-        const map = JSON.parse(txt);
-        for (const v of Object.values(map)) {
-          if (v?.code) await lxRuntime.importScriptText(v.code, v.filename || 'clip.js');
-        }
-        return lxRuntime.listSources();
+      const rawText = await bridge.readClipboard();
+      const txt = String(rawText || '').trim();
+      if (!txt) throw new Error('剪贴板内容为空');
+      if (txt.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(txt);
+          if (Array.isArray(parsed?.scripts)) {
+            const out = [];
+            for (const item of parsed.scripts) {
+              if (typeof item?.code === 'string' && item.code.length > 20) {
+                out.push(await lxRuntime.importScriptTextAndReturnMeta(item.code, item.fileName || 'clip.js'));
+              }
+            }
+            if (out.length > 0) return out;
+          } else if (parsed && typeof parsed === 'object') {
+            const out = [];
+            for (const v of Object.values(parsed)) {
+              if (v?.code) {
+                out.push(await lxRuntime.importScriptTextAndReturnMeta(v.code, v.filename || v.fileName || 'clip.js'));
+              }
+            }
+            if (out.length > 0) return out;
+          }
+        } catch { /* fall through */ }
       }
-      return lxRuntime.importScriptText(txt, 'clipboard.js');
+      const lines = txt.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (lines.length && lines.every((l) => /^https?:\/\//i.test(l))) {
+        const out = [];
+        for (const u of lines) out.push(await lxRuntime.importFromUrl(u, store.githubToken));
+        return out;
+      }
+      if (txt.includes('lx') || txt.includes('EVENT_NAMES') || txt.includes('musicUrl')) {
+        return [await lxRuntime.importScriptTextAndReturnMeta(txt, 'clipboard.js')];
+      }
+      throw new Error('剪贴板内容不是有效的音源脚本、链接或 Coda 音源包');
     },
     getGithubTokenStatus: () => store.getGithubTokenStatus(),
     setGithubToken: (token) => store.setGithubToken(token),
 
     // Audio Resolve, Lyrics, Chorus, MV, Downloads, Fonts & Stats
-    getQualityOptions: async () => [
-      { id: 'standard', label: '标准 128k' },
-      { id: 'exhigh', label: '极高 320k' },
-      { id: 'lossless', label: '无损 FLAC' },
-      { id: 'hires', label: 'Hi-Res' },
-    ],
+    getQualityOptions: async (track) => {
+      if (track?.source && pluginHost.hasCapability(track.source, 'playback.audio@1', 'qualityOptions')) {
+        try {
+          const opts = await pluginHost.invoke(track.source, 'playback.audio@1', 'qualityOptions', [
+            { id: track.id, title: track.title, artists: track.artists, album: track.album, durationMs: track.durationMs, data: track.data },
+          ]);
+          if (Array.isArray(opts) && opts.length > 0) return opts;
+        } catch { /* fallback to standard list */ }
+      }
+      return [
+        { quality: 'standard', title: '标准 128k' },
+        { quality: 'higher', title: '较高 192k' },
+        { quality: 'exhigh', title: '极高 320k' },
+        { quality: 'lossless', title: '无损 FLAC 16bit' },
+        { quality: 'hires', title: 'Hi-Res 24bit' },
+        { quality: 'jyeffect', title: '高清臻音' },
+        { quality: 'sky', title: '沉浸全景声' },
+        { quality: 'jymaster', title: '超清母带' },
+      ];
+    },
     resolveAudio: createAndroidAudioResolver({
       pluginHost,
       lxRuntime,
@@ -602,7 +716,13 @@ export function installAndroidBridgeIfNeeded() {
     },
     openDownloadsDir: async () => false,
     fetchLyrics: (track) => fetchLyricsAndroid(track),
-    recognizePCM8k: async () => ({ ok: false, matches: [], error: 'Android 端听歌识曲正在接入原生录音桥接' }),
+    recognizePCM8k: async () => ({
+      ok: false,
+      hits: [],
+      matches: [],
+      message: 'Android 端听歌识曲正在接入原生录音桥接',
+      error: 'Android 端听歌识曲正在接入原生录音桥接',
+    }),
 
     // Remote Announcement, Updater, TV Device Profile & Safe External Open
     getDeviceProfile: async () => {

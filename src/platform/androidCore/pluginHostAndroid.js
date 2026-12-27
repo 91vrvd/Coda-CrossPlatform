@@ -131,13 +131,38 @@ function rsaEncrypt(data, publicKey, opts = {}) {
 
 function describeSourceDef(def) {
   const capabilities = {};
-  const keys = new Set([
+  const addCap = (capName, capObj) => {
+    if (!capObj || typeof capObj !== 'object') return;
+    const members = [];
+    const values = {};
+    for (const k of Object.keys(capObj)) {
+      const val = capObj[k];
+      if (typeof val === 'function') {
+        members.push(k);
+      } else if (val !== undefined) {
+        try {
+          values[k] = JSON.parse(JSON.stringify(val));
+        } catch {
+          // ignore non-serializable values
+        }
+      }
+    }
+    capabilities[capName] = { members, values };
+  };
+
+  if (def && typeof def === 'object' && def.capabilities && typeof def.capabilities === 'object') {
+    for (const cap of Object.keys(def.capabilities)) {
+      addCap(cap, def.capabilities[cap]);
+    }
+  }
+  const topKeys = new Set([
     'auth', 'browse', 'search', 'track', 'playlist', 'album', 'artist', 'lyrics', 'comments', 'library', 'cloud', 'user',
     ...(def && typeof def === 'object' ? Object.keys(def).filter((k) => k.includes('@')) : []),
   ]);
-  for (const cap of keys) {
+  for (const cap of topKeys) {
+    if (capabilities[cap]) continue;
     if (def && typeof def[cap] === 'object' && def[cap] !== null) {
-      capabilities[cap] = Object.keys(def[cap]).filter((k) => typeof def[cap][k] === 'function');
+      addCap(cap, def[cap]);
     }
   }
   return {
@@ -313,19 +338,70 @@ export class AndroidPluginHost {
         }),
       }),
       storage: Object.freeze({
-        get: (k) => kv[k],
-        set: (k, v) => { kv[k] = v; this.persistAll().catch(() => {}); },
+        get: (k, fallback) => (k in kv ? kv[k] : fallback !== undefined ? fallback : null),
+        set: (k, v) => {
+          if (v === undefined || v === null) delete kv[k];
+          else kv[k] = v;
+          this.persistAll().catch(() => {});
+        },
         remove: (k) => { delete kv[k]; this.persistAll().catch(() => {}); },
-        clear: () => { for (const k of Object.keys(kv)) delete kv[k]; this.persistAll().catch(() => {}); },
+        keys: () => Object.keys(kv).filter((k) => !k.startsWith('__coda_')),
+        clear: () => {
+          for (const k of Object.keys(kv)) {
+            if (!k.startsWith('__coda_')) delete kv[k];
+          }
+          this.persistAll().catch(() => {});
+        },
+      }),
+      secrets: Object.freeze({
+        get: (slot) => {
+          const bag = kv.__coda_secrets;
+          return bag && typeof bag === 'object' && slot in bag ? bag[slot] : null;
+        },
+        set: (slot, value) => {
+          if (!kv.__coda_secrets || typeof kv.__coda_secrets !== 'object') kv.__coda_secrets = {};
+          if (value == null) delete kv.__coda_secrets[slot];
+          else kv.__coda_secrets[slot] = String(value);
+          this.persistAll().catch(() => {});
+        },
+        remove: (slot) => {
+          if (kv.__coda_secrets && typeof kv.__coda_secrets === 'object') {
+            delete kv.__coda_secrets[slot];
+            this.persistAll().catch(() => {});
+          }
+        },
+        legacy: () => null,
+      }),
+      ui: Object.freeze({
+        toast: () => {},
+        openExternal: async () => {},
       }),
       device: Object.freeze({
         id: kv.__coda_device_id,
+        deviceId: kv.__coda_device_id,
         platform: 'android',
-        locale: navigator.language || 'zh-Hans',
+        locale: (typeof navigator !== 'undefined' && navigator.language) || 'zh-Hans',
+        language: (typeof navigator !== 'undefined' && navigator.language) || 'zh-Hans',
+        appVersion: '0.1.7',
+        osVersion: 'Android',
       }),
       i18n: Object.freeze({
-        locale: navigator.language || 'zh-Hans',
+        locale: (typeof navigator !== 'undefined' && navigator.language) || 'zh-Hans',
+        language: () => (typeof navigator !== 'undefined' && navigator.language) || 'zh-Hans',
         t: (k) => String(k || ''),
+        text: (k, values) => {
+          let txt = String(k || '');
+          if (values && typeof values === 'object') {
+            txt = txt.replace(/\{(\w+)\}/g, (m, key) => (values[key] !== undefined ? String(values[key]) : m));
+          }
+          return txt;
+        },
+      }),
+      log: Object.freeze({
+        debug: (...a) => console.debug(`[plugin:${record.id}]`, ...a),
+        info: (...a) => console.info(`[plugin:${record.id}]`, ...a),
+        warn: (...a) => console.warn(`[plugin:${record.id}]`, ...a),
+        error: (...a) => console.error(`[plugin:${record.id}]`, ...a),
       }),
     };
   }
@@ -406,18 +482,30 @@ export class AndroidPluginHost {
     return this.listPlugins();
   }
 
-  listPlugins() {
-    return [...this.plugins.values()].map((p) => ({
+  getPluginInfo(pluginId) {
+    const p = this.plugins.get(pluginId);
+    if (!p) return null;
+    const manifest = p.manifest || {};
+    return {
       id: p.id,
-      name: p.manifest.name || p.id,
-      version: p.manifest.version || '1.0.0',
-      author: p.manifest.author || '',
-      description: p.manifest.description || '',
-      enabled: p.enabled,
+      name: manifest.name || p.id,
+      version: manifest.version || '1.0.0',
+      author: manifest.author || '',
+      description: manifest.description || '',
+      enabled: Boolean(p.enabled),
+      loaded: Boolean(p.enabled && !p.error && p.registeredSources.size > 0),
       error: p.error || null,
       sources: [...p.sourceDescriptors.values()],
-      manifest: p.manifest,
-    }));
+      registeredSources: [...p.sourceDescriptors.entries()].map(([id, d]) => ({
+        id,
+        capabilities: d.capabilities,
+      })),
+      manifest,
+    };
+  }
+
+  listPlugins() {
+    return [...this.plugins.keys()].map((id) => this.getPluginInfo(id));
   }
 
   listActiveSources() {
@@ -461,7 +549,7 @@ export class AndroidPluginHost {
     if (!plugin || !plugin.enabled || plugin.error) return false;
     const def = plugin.registeredSources?.get(sourceId);
     if (!def) return false;
-    const capObj = def[capability];
+    const capObj = capability ? (def.capabilities?.[capability] ?? def[capability]) : def;
     if (!capObj || typeof capObj !== 'object') return false;
     return member ? typeof capObj[member] === 'function' : true;
   }
@@ -474,11 +562,11 @@ export class AndroidPluginHost {
     }
     const def = plugin.registeredSources?.get(sourceId);
     if (!def) throw new CodaSourceError('source-not-found', `未安装或未启用音源插件：${sourceId}`);
-    const capObj = def[capability];
+    const capObj = capability ? (def.capabilities?.[capability] ?? def[capability]) : def;
     const fn = capObj?.[member];
     if (typeof fn !== 'function') {
       throw new CodaSourceError('not-implemented', `插件 ${sourceId} 不支持 ${capability}.${member}`);
     }
-    return await fn(...(Array.isArray(args) ? args : [args]));
+    return await fn.apply(capObj, Array.isArray(args) ? args : [args]);
   }
 }

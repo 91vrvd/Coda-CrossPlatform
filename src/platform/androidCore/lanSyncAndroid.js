@@ -2,7 +2,8 @@
 // LAN One-Click Sync Client for Android — protocol-compatible with Coda Studio Windows lanSync.js (v1).
 import { nativeHttp } from './httpClient.js';
 
-export async function syncWithLanPeer({ url, code, mode = 'merge', store, lxManager, onSynced }) {
+export async function syncWithLanPeer({ url, code, direction, mode, store, lxManager, onSynced }) {
+  const effectiveMode = direction || mode || 'both';
   const base = String(url || '').trim().replace(/\/+$/, '');
   if (!/^https?:\/\//i.test(base)) {
     throw new Error('请输入有效的局域网设备地址，例如 http://192.168.1.10:45873');
@@ -33,7 +34,7 @@ export async function syncWithLanPeer({ url, code, mode = 'merge', store, lxMana
   let pushed = false;
 
   // Step 2: Pull remote bundle (GET /api/sync/bundle)
-  if (mode === 'pull' || mode === 'merge' || mode === 'both') {
+  if (effectiveMode === 'pull' || effectiveMode === 'merge' || effectiveMode === 'both') {
     const pullRes = await nativeHttp(`${base}/api/sync/bundle`, {
       method: 'GET',
       headers: authHeaders,
@@ -62,7 +63,7 @@ export async function syncWithLanPeer({ url, code, mode = 'merge', store, lxMana
   }
 
   // Step 3: Push local portable bundle (POST /api/sync/bundle)
-  if (mode === 'push' || mode === 'merge' || mode === 'both') {
+  if (effectiveMode === 'push' || effectiveMode === 'merge' || effectiveMode === 'both') {
     const data = await store.getAll();
     const portable = {
       version: 1,
