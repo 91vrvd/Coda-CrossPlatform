@@ -6,6 +6,9 @@ import MobileBottomNav from './features/MobileBottomNav.jsx';
 import CrashReportModal, { CrashErrorBoundary } from './features/CrashReportModal.jsx';
 import ListenTogetherModal from './features/ListenTogetherModal.jsx';
 import AIAssistantModal from './features/AIAssistantModal.jsx';
+import PlaybackModeSheet from './features/PlaybackModeSheet.jsx';
+import QuickPlaylistSwitcherModal from './features/QuickPlaylistSwitcherModal.jsx';
+import { getPlaybackModeMeta } from './features/playbackModeEngine.js';
 import { detectPlatform } from './platform/detect.js';
 
 const APP_VERSION = '0.3.0';
@@ -25,14 +28,17 @@ export default function AppRoot() {
     const pushState = () => {
       const st = useCodaStore.getState();
       const tr = st.currentTrack;
+      const modeMeta = getPlaybackModeMeta(st.playMode);
       window.codaAPI?.syncAndroidMediaSession?.({
         title: tr?.title || 'Coda Studio',
-        artist: tr?.artists || '',
+        artist: tr?.artists ? `${tr.artists} · ${modeMeta.shortTitle}` : modeMeta.shortTitle,
         album: tr?.album || '',
         artwork: tr?.coverUrl || '',
         isPlaying: Boolean(st.isPlaying),
         positionMs: Math.round((st.currentTime || 0) * 1000),
         durationMs: Math.round((st.duration || 0) * 1000),
+        playMode: modeMeta.id,
+        playModeLabel: modeMeta.label,
       });
     };
     const unsub = useCodaStore.subscribe(pushState);
@@ -51,6 +57,8 @@ export default function AppRoot() {
       <MobileBottomNav />
       <ListenTogetherModal />
       <AIAssistantModal />
+      <PlaybackModeSheet />
+      <QuickPlaylistSwitcherModal />
       <CrashReportModal appVersion={APP_VERSION} onToast={(msg) => toast?.(msg)} />
       <RemoteAnnouncementModal />
     </CrashErrorBoundary>
