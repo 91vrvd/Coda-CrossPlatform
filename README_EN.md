@@ -44,7 +44,7 @@ Android 8.0+ (API 26–34)<br>
 
 ## Features at a Glance
 
-Built for Windows 10/11 and Android 8.0+, this standalone cross-platform music client brings together: **unified 5-mode playback (Sequence / List Loop / Single Loop / Shuffle / Roaming) & non-interruptive quick playlist switching**, **smart local Music Roaming & cross-script track matching**, **built-in 7obu AI Assistant (offline FAQ + daily free AI queries / BYOK) & direct Settings search**, **re-login-free `.codabackup` backup/restore (imports Apple backups too)**, **secure LAN sync & cross-platform Listen Together rooms (interoperable with Apple)**, **custom wallpapers with opacity/blur controls**, **All / Local / Cloud 3-scope Listening Report & external history import**, **AudioWorklet mastering DSP engine**, **Windows transparent desktop lyrics & global hotkeys**, **Android native foreground media service & lock screen controls**, **3-tier autoplay, power-saving mode & one-tap crash reporting**.
+Built for Windows 10/11, Android 8.0+ phones/tablets, and **mainstream Android TVs, TV boxes & projectors**, this standalone cross-platform music client brings together: **unified 5-mode playback (Sequence / List Loop / Single Loop / Shuffle / Roaming) & non-interruptive quick playlist switching**, **smart local Music Roaming & cross-script track matching**, **built-in Android TV 10-foot remote mode** (auto-detecting Sony, TCL/FFALCON, Xiaomi/Redmi, Hisense/VIDAA, Skyworth/Coocaa, Dangbei, XGIMI, JMGO, Zidoo, Shield, Fire TV, Google TV, with D-Pad spatial focus, living-room fullscreen synced lyrics & zero-typing phone sync), **built-in 7obu AI Assistant (offline FAQ + daily free AI queries / BYOK) & direct Settings search**, **re-login-free `.codabackup` backup/restore (imports Apple backups too)**, **secure LAN sync & cross-platform Listen Together rooms (interoperable with Apple)**, **custom wallpapers with opacity/blur controls**, **All / Local / Cloud 3-scope Listening Report & external history import**, **AudioWorklet mastering DSP engine**, **Windows transparent desktop lyrics & global hotkeys**, **Android native foreground media service & lock screen controls**, **3-tier autoplay, power-saving mode & one-tap crash reporting**.
 
 **New in v1.6.0**: Unified versioning at v1.6.0 across all platforms, built-in 7obu AI Assistant, unified 5-mode controls & quick playlist switcher, smart local Music Roaming, `.codabackup` re-login-free backup (compatible with Apple exports), custom wallpaper & blur, 3-scope Listening Report, cross-platform Listen Together rooms, 3-tier autoplay, Settings search, power-saving mode, and crash reporting.
 
@@ -63,7 +63,7 @@ Built for Windows 10/11 and Android 8.0+, this standalone cross-platform music c
 | Platform | Minimum Version |
 | --- | --- |
 | Windows | Windows 10 / 11 (64-bit, Installer & Portable) |
-| Android | Android 8.0+ (API 26–34) |
+| Android | Android 8.0+ (API 26–34, universal APK for phones, tablets & mainstream Android TVs/boxes/projectors) |
 
 ## Structure
 

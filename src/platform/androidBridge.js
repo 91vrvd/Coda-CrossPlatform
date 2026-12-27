@@ -604,7 +604,27 @@ export function installAndroidBridgeIfNeeded() {
     fetchLyrics: (track) => fetchLyricsAndroid(track),
     recognizePCM8k: async () => ({ ok: false, matches: [], error: 'Android 端听歌识曲正在接入原生录音桥接' }),
 
-    // Remote Announcement, Updater & Safe External Open
+    // Remote Announcement, Updater, TV Device Profile & Safe External Open
+    getDeviceProfile: async () => {
+      if (isAndroidNative()) {
+        try {
+          return await CodaNative.getDeviceProfile();
+        } catch {
+          return { isTv: false, brandLabel: 'Android' };
+        }
+      }
+      return { isTv: false, brandLabel: 'Web' };
+    },
+    setTvDisplayMode: async (enabled) => {
+      if (isAndroidNative()) {
+        try {
+          return await CodaNative.setTvDisplayMode({ enabled: Boolean(enabled) });
+        } catch {
+          return { enabled: Boolean(enabled) };
+        }
+      }
+      return { enabled: Boolean(enabled) };
+    },
     fetchAnnouncement: () => fetchAnnouncementAndroid(APP_VERSION),
     checkAppUpdate: () => checkAppUpdateAndroid(APP_VERSION, store.githubToken),
     openExternal: async (url) => {

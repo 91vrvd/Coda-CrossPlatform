@@ -43,6 +43,7 @@ export const AI_ACTION_META = {
   openListeningReport: { label: '打开听歌报告（全部/本机/云端）', tab: 'stats' },
   openPlugins: { label: '打开插件与音源管理', tab: 'plugins' },
   openSettingsPrefs: { label: '打开播放与通用设置', tab: 'account', settingsTab: 'prefs' },
+  toggleTvMode: { label: '开启 / 切换 TV 电视大屏模式', modal: 'toggleTvMode' },
   openGitHubIssue: { label: '去 GitHub 提交 Bug / 建议', external: `https://github.com/${AI_CONFIG.issueRepository}/issues/new` },
   openAuthorGitHub: { label: '关注作者 GitHub (91vrvd)', external: AI_CONFIG.authorGitHubURL },
 };
@@ -89,6 +90,13 @@ export const AI_KNOWLEDGE_BASE = [
     answer: '在「设置 → 播放与通用」可切换「关闭 / 首次进入自动播放 / 每次打开自动播放」（含 4 秒校验重试）、开启轻量省电模式，并管理「崩溃 / 异常自动上报提醒」（24 小时同指纹去重）。',
     keywords: ['自动播放', '续播', '省电', '崩溃', '闪退', '上报', 'mv', 'automix', '耳机', '高潮'],
     actions: ['openSettingsPrefs'],
+  },
+  {
+    id: 'android-tv-mode',
+    title: 'Android TV 电视大屏与遥控器模式',
+    answer: '同一个 Android APK 已内置主流电视与盒子/投影仪适配（小米/红米、雷鸟/TCL、索尼、海信/Vidda、创维/酷开、当贝、极米、坚果、芝杜、Shield、Fire TV、Google TV 等），装上自动横屏进入 TV 大屏模式并支持遥控器五向键、菜单键开客厅全屏歌词、频道±切歌；免打字配置可点顶部「手机传账号/插件」用局域网同步或导入 .codabackup 备份。平板或普通盒子也可点下方按钮手动切换 TV 模式。',
+    keywords: ['电视', 'tv', 'android tv', '遥控器', '盒子', '投影', '投影仪', '小米电视', '索尼', '雷鸟', '海信', '创维', '当贝', '极米', '大屏', '客厅'],
+    actions: ['toggleTvMode', 'openLocalSync'],
   },
   {
     id: 'plugins-sources',

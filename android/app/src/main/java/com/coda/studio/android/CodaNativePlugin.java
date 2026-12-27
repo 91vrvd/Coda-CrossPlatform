@@ -7,12 +7,14 @@ import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.WindowManager;
 
 import androidx.core.content.ContextCompat;
 
@@ -165,7 +167,7 @@ public class CodaNativePlugin extends Plugin {
                     }
                 }
                 if (!hasUa) {
-                    conn.setRequestProperty("User-Agent", "Coda-Studio-Android/0.2.2");
+                    conn.setRequestProperty("User-Agent", "Coda-7obu-Android/1.6.0");
                 }
 
                 if (!"GET".equals(method) && !"HEAD".equals(method) && bodyStr != null && !bodyStr.isEmpty()) {
@@ -373,6 +375,30 @@ public class CodaNativePlugin extends Plugin {
                 if (conn != null) conn.disconnect();
             }
         });
+    }
+
+    @PluginMethod
+    public void getDeviceProfile(PluginCall call) {
+        call.resolve(TvDeviceDetector.detect(getContext()).toJSObject());
+    }
+
+    @PluginMethod
+    public void setTvDisplayMode(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        if (getActivity() != null) {
+            getActivity().runOnUiThread(() -> {
+                if (enabled) {
+                    getActivity().setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                    getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                } else {
+                    getActivity().setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                    getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+            });
+        }
+        JSObject ret = new JSObject();
+        ret.put("enabled", enabled);
+        call.resolve(ret);
     }
 
     @PluginMethod

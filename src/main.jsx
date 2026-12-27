@@ -3,6 +3,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/main.css';
 import './styles/android-mobile.css';
+import './styles/android-tv.css';
 import { applyPlatformClasses } from './platform/detect.js';
 import { installAndroidBridgeIfNeeded } from './platform/androidBridge.js';
 

@@ -24,13 +24,17 @@ export default function MobileBottomNav() {
   useEffect(() => {
     const onResize = () => setIsMobile(detectPlatform().isMobile);
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    window.addEventListener('coda:tv-mode-changed', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('coda:tv-mode-changed', onResize);
+    };
   }, []);
 
-  // Android hardware back button handling
+  // Android hardware back button handling (TV mode uses TvModeLayer's double-back & stage stack)
   useEffect(() => {
     const info = detectPlatform();
-    if (!info.isAndroid) return undefined;
+    if (!info.isAndroid || info.isTv) return undefined;
     let handle = null;
     CapApp.addListener('backButton', () => {
       const st = useCodaStore.getState();

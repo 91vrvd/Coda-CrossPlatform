@@ -3,6 +3,7 @@ import React, { useEffect } from 'react';
 import { CodaAppRoot, bindCodaWindowVisibility, useCodaStore } from './legacy/codaApp.js';
 import RemoteAnnouncementModal from './features/RemoteAnnouncementModal.jsx';
 import MobileBottomNav from './features/MobileBottomNav.jsx';
+import TvModeLayer from './features/TvModeLayer.jsx';
 import CrashReportModal, { CrashErrorBoundary } from './features/CrashReportModal.jsx';
 import ListenTogetherModal from './features/ListenTogetherModal.jsx';
 import AIAssistantModal from './features/AIAssistantModal.jsx';
@@ -55,6 +56,7 @@ export default function AppRoot() {
     <CrashErrorBoundary appVersion={APP_VERSION}>
       <CodaAppRoot />
       <MobileBottomNav />
+      <TvModeLayer />
       <ListenTogetherModal />
       <AIAssistantModal />
       <PlaybackModeSheet />

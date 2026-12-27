@@ -80,6 +80,11 @@ export default function AIAssistantModal() {
       setTimeout(() => window.__openListenTogether?.(), 120);
       return;
     }
+    if (meta.modal === 'toggleTvMode') {
+      const next = window.__toggleCodaTvMode?.();
+      toast?.(next?.isTv ? '已开启 TV 电视大屏遥控模式' : '已退出 TV 电视大屏模式');
+      return;
+    }
     if (meta.tab) setTab?.(meta.tab);
   };
 
