@@ -6,13 +6,18 @@ import {
   buildLocalRoamingQueue,
   createEmptyRoamingFeedback,
   nextPlaybackMode,
+  normalizePlaybackMode,
   recordRoamingTransition,
   resolveNextTrackIndex,
 } from '../src/features/playbackModeEngine.js';
 
-test('all 7 playback modes are mutually exclusive and cycle back', () => {
-  assert.equal(PLAYBACK_MODES.length, 7);
-  assert.equal(new Set(PLAYBACK_MODES.map((m) => m.id)).size, 7);
+test('all 5 playback modes are mutually exclusive and cycle back', () => {
+  assert.equal(PLAYBACK_MODES.length, 5);
+  assert.equal(new Set(PLAYBACK_MODES.map((m) => m.id)).size, 5);
+  assert.deepEqual(
+    PLAYBACK_MODES.map((m) => m.id),
+    ['sequence', 'loop', 'single', 'shuffle', 'roaming'],
+  );
   let cur = PLAYBACK_MODES[0].id;
   const seen = [];
   for (let i = 0; i < PLAYBACK_MODES.length; i += 1) {
@@ -23,9 +28,14 @@ test('all 7 playback modes are mutually exclusive and cycle back', () => {
   assert.equal(cur, PLAYBACK_MODES[0].id);
 });
 
-test('stopAfterCurrent stops only on natural end and shuffle avoids immediate repeat', () => {
-  assert.equal(resolveNextTrackIndex({ queueLength: 4, currentIndex: 1, mode: 'stopAfterCurrent', userInitiated: false }), -1);
-  assert.equal(resolveNextTrackIndex({ queueLength: 4, currentIndex: 1, mode: 'stopAfterCurrent', userInitiated: true }), 2);
+test('legacy modes degrade gracefully and shuffle avoids immediate repeat', () => {
+  assert.equal(normalizePlaybackMode('libraryShuffle'), 'shuffle');
+  assert.equal(normalizePlaybackMode('stopAfterCurrent'), 'sequence');
+  assert.equal(normalizePlaybackMode('sequential'), 'sequence');
+  assert.equal(normalizePlaybackMode('listLoop'), 'loop');
+  assert.equal(normalizePlaybackMode('singleLoop'), 'single');
+  assert.equal(resolveNextTrackIndex({ queueLength: 4, currentIndex: 1, mode: 'stopAfterCurrent', userInitiated: false }), 2);
+  assert.equal(resolveNextTrackIndex({ queueLength: 3, currentIndex: 2, mode: 'stopAfterCurrent', userInitiated: false }), -1);
   assert.equal(resolveNextTrackIndex({ queueLength: 3, currentIndex: 2, mode: 'sequence', userInitiated: false }), -1);
   assert.equal(resolveNextTrackIndex({ queueLength: 3, currentIndex: 2, mode: 'loop', userInitiated: false }), 0);
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Unified 7-mode playback engine + zero-AI local multi-signal Music Roaming
+// Unified 5-mode playback engine + zero-AI local multi-signal Music Roaming
 // matching Apple Coda PlaybackMode & MusicRoamingEngine parity.
 
 export const PLAYBACK_MODES = [
@@ -8,8 +8,6 @@ export const PLAYBACK_MODES = [
   { id: 'single', shortTitle: '单曲', label: '单曲循环', desc: '持续循环播放当前歌曲', icon: '↻1' },
   { id: 'shuffle', shortTitle: '随机', label: '随机播放', desc: '乱序播放当前列表，不重复已播曲目', icon: '⇄' },
   { id: 'roaming', shortTitle: '漫游', label: '音乐漫游', desc: '结合口味、收藏与跳过记录智能续播相似好歌', icon: '◉' },
-  { id: 'libraryShuffle', shortTitle: '全库', label: '全库随机', desc: '打散曲库所有收藏、歌单与历史曲目随机播放', icon: '✦' },
-  { id: 'stopAfterCurrent', shortTitle: '播完停', label: '播完停止', desc: '当前歌曲自然播放结束后自动暂停', icon: '■' },
 ];
 
 export const PLAYBACK_MODE_STORAGE_KEY = 'coda_unified_playback_mode_v1';
@@ -25,6 +23,8 @@ export function normalizePlaybackMode(raw) {
   if (raw === 'sequential') return 'sequence';
   if (raw === 'listLoop') return 'loop';
   if (raw === 'singleLoop') return 'single';
+  if (raw === 'libraryShuffle') return 'shuffle';
+  if (raw === 'stopAfterCurrent') return 'sequence';
   return 'loop';
 }
 
