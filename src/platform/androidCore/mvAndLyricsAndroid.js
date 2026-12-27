@@ -17,12 +17,25 @@ function norm(s) {
     .trim();
 }
 
+function titleSegments(s) {
+  const base = String(s || '');
+  const parts = [norm(base)];
+  for (const seg of base.split(/\s*[/／|｜]\s*|\s+[-—–]\s+/)) {
+    const n = norm(seg);
+    if (n) parts.push(n);
+  }
+  return [...new Set(parts.filter(Boolean))];
+}
+
 export function matchScore(targetTitle, targetArtists, candTitle, candArtists) {
   const t1 = norm(targetTitle);
   const t2 = norm(candTitle);
   if (!t1 || !t2) return 0;
   let score = 0;
+  const p1 = titleSegments(targetTitle);
+  const p2 = titleSegments(candTitle);
   if (t1 === t2) score += 65;
+  else if (p1.some((x) => p2.includes(x))) score += 60;
   else if (t2.includes(t1) || t1.includes(t2)) score += 45;
   else {
     const w1 = new Set(t1.split(' '));
@@ -43,43 +56,120 @@ export function matchScore(targetTitle, targetArtists, candTitle, candArtists) {
   return Math.min(100, score);
 }
 
+async function resolveNetEaseMvUrlsAndroid(mvId) {
+  const id = String(mvId);
+  const qualities = [];
+  try {
+    const detail = await nativeFetchJson(
+      `https://music.163.com/api/mv/detail?id=${encodeURIComponent(id)}&type=mp4`,
+      { Referer: 'https://music.163.com/' },
+      6000
+    );
+    const brs = detail?.data?.brs || {};
+    for (const [k, label] of [['1080', '1080P 超清'], ['720', '720P 高清'], ['480', '480P 标清']]) {
+      const u = brs[k] || brs[Number(k)];
+      if (typeof u === 'string' && /^https?:\/\//i.test(u)) {
+        qualities.push({
+          label,
+          quality: k,
+          url: u.replace(/^http:\/\//i, 'https://'),
+          referer: 'https://music.163.com/',
+        });
+      }
+    }
+  } catch {
+    // fallback below
+  }
+  if (!qualities.length) {
+    for (const [k, label] of [['1080', '1080P 超清'], ['720', '720P 高清'], ['480', '480P 标清']]) {
+      try {
+        const res = await nativeFetchJson(
+          `https://music.163.com/api/song/enhance/play/mv/url?id=${encodeURIComponent(id)}&r=${k}`,
+          { Referer: 'https://music.163.com/' },
+          4500
+        );
+        const u = res?.data?.url;
+        if (typeof u === 'string' && /^https?:\/\//i.test(u)) {
+          qualities.push({
+            label,
+            quality: k,
+            url: u.replace(/^http:\/\//i, 'https://'),
+            referer: 'https://music.163.com/',
+          });
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+  return qualities;
+}
+
 async function resolveNetEaseMvs(track) {
   const out = [];
+  const seenIds = new Set();
   try {
+    let directMvId = track.data?.mvid || track.data?.mv || track.data?.mvId;
+    if (!directMvId && track.source === 'netease' && /^\d+$/.test(String(track.id || ''))) {
+      try {
+        const det = await nativeFetchJson(
+          `https://music.163.com/api/song/detail?ids=[${encodeURIComponent(String(track.id))}]`,
+          { Referer: 'https://music.163.com/' },
+          4500
+        );
+        directMvId = det?.songs?.[0]?.mvid || 0;
+      } catch {
+        // ignore
+      }
+    }
+    if (directMvId && Number(directMvId) > 0) {
+      const mid = String(directMvId);
+      const qualities = await resolveNetEaseMvUrlsAndroid(mid);
+      if (qualities.length) {
+        seenIds.add(mid);
+        out.push({
+          id: `netease_mv_${mid}`,
+          platform: 'netease',
+          platformLabel: '网易云音乐',
+          title: track.title,
+          artists: track.artists || '',
+          score: 100,
+          qualities,
+        });
+      }
+    }
+
     const q = encodeURIComponent(`${track.title} ${track.artists || ''}`.trim());
     const sr = await nativeFetchJson(
-      `https://music.163.com/api/search/get?s=${q}&type=1004&limit=4&offset=0`,
+      `https://music.163.com/api/search/get?s=${q}&type=1004&limit=5&offset=0`,
       { Referer: 'https://music.163.com/' },
       6000
     );
     const mvs = sr?.result?.mvs || [];
-    for (const item of mvs.slice(0, 3)) {
+    for (const item of mvs.slice(0, 4)) {
       const id = String(item?.id || '');
-      if (!id) continue;
-      const sc = matchScore(track.title, track.artists, item.name, item.artistName);
+      if (!id || seenIds.has(id)) continue;
+      const candArtists = Array.isArray(item.artists)
+        ? item.artists.map((a) => a?.name || '').join(' / ')
+        : String(item.artistName || '');
+      const sc = matchScore(track.title, track.artists, item.name, candArtists);
       if (sc < 45) continue;
-      const detail = await nativeFetchJson(
-        `https://music.163.com/api/mv/detail?id=${encodeURIComponent(id)}&type=mp4`,
-        { Referer: 'https://music.163.com/' },
-        6000
-      );
-      const brs = detail?.data?.brs || {};
-      const qualities = Object.entries(brs)
-        .filter(([, u]) => typeof u === 'string' && /^https?:\/\//i.test(u))
-        .map(([k, u]) => ({ label: `${k}P`, quality: String(k), url: u.replace(/^http:\/\//i, 'https://'), referer: 'https://music.163.com/' }))
-        .sort((a, b) => Number(b.quality) - Number(a.quality));
+      const qualities = await resolveNetEaseMvUrlsAndroid(id);
       if (qualities.length) {
+        seenIds.add(id);
         out.push({
           id: `netease_mv_${id}`,
           platform: 'netease',
+          platformLabel: '网易云音乐',
           title: item.name || track.title,
-          artists: item.artistName || track.artists || '',
+          artists: candArtists || track.artists || '',
           coverUrl: String(item.cover || '').replace(/^http:\/\//i, 'https://'),
           durationMs: Number(item.duration) || undefined,
           score: sc,
           qualities,
         });
       }
+      if (out.length >= 2) break;
     }
   } catch {
     // ignore network errors
@@ -87,44 +177,90 @@ async function resolveNetEaseMvs(track) {
   return out;
 }
 
-async function resolveKuGouMvs(track) {
+async function resolveQQMvs(track) {
   const out = [];
   try {
+    const vids = [];
+    const directVid = track.data?.mv?.vid || track.data?.vid;
+    if (typeof directVid === 'string' && directVid.length > 3) {
+      vids.push({ vid: directVid, name: track.title, singer: track.artists || '', score: 100 });
+    }
     const q = encodeURIComponent(`${track.title} ${track.artists || ''}`.trim());
     const sr = await nativeFetchJson(
-      `https://mvsearch.kugou.com/mv_search?keyword=${q}&page=1&pagesize=4&platform=WebFilter`,
-      { Referer: 'https://www.kugou.com/' },
-      6000
-    );
-    for (const item of (sr?.data?.lists || []).slice(0, 2)) {
-      const hash = String(item?.MvHash || item?.Hash || '').trim();
-      if (!hash) continue;
-      const name = String(item?.MvName || '').replace(/<\/?em>/gi, '').trim();
-      const singer = String(item?.SingerName || '').replace(/<\/?em>/gi, '').trim();
+      `https://c.y.qq.com/soso/fcgi-bin/client_search_cp?p=1&n=6&w=${q}&format=json&t=12`,
+      { Referer: 'https://y.qq.com/' },
+      5500
+    ).catch(() => null);
+    const list = Array.isArray(sr?.data?.mv?.list) ? sr.data.mv.list : [];
+    for (const item of list) {
+      const vid = String(item?.v_id || item?.vid || '');
+      if (!vid || vids.some((x) => x.vid === vid)) continue;
+      const name = String(item?.mv_name || item?.name || '').replace(/<\/?em>/gi, '');
+      const singer = String(item?.singer_name || item?.singerName || '').replace(/<\/?em>/gi, '');
       const sc = matchScore(track.title, track.artists, name, singer);
       if (sc < 45) continue;
-      const info = await nativeFetchJson(
-        `https://m.kugou.com/app/i/mv.php?cmd=100&hash=${encodeURIComponent(hash)}&ismp3=1&ext=mp4`,
-        { Referer: 'https://m.kugou.com/' },
-        6000
-      );
-      const mvdata = info?.mvdata || {};
+      vids.push({
+        vid,
+        name,
+        singer,
+        pic: typeof item?.mv_pic_url === 'string' ? item.mv_pic_url.replace(/^http:\/\//i, 'https://') : '',
+        dur: Number(item?.duration) ? Number(item.duration) * 1000 : undefined,
+        score: sc,
+      });
+      if (vids.length >= 2) break;
+    }
+    if (!vids.length) return out;
+
+    const urlResp = await nativeHttp('https://u.y.qq.com/cgi-bin/musicu.fcg', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Referer: 'https://y.qq.com/' },
+      body: JSON.stringify({
+        comm: { ct: 24, cv: 4747474 },
+        getMvUrl: {
+          module: 'gosrf.Stream.MvUrlProxy',
+          method: 'GetMvUrls',
+          param: { vids: vids.map((v) => v.vid), request_typet: 10001 },
+        },
+      }),
+      timeoutMs: 6000,
+      responseType: 'text',
+    });
+    if (!urlResp?.ok || !urlResp?.text) return out;
+    const urlJson = JSON.parse(urlResp.text);
+    const dataMap = urlJson?.getMvUrl?.data || {};
+    for (const v of vids) {
+      const mp4List = dataMap[v.vid]?.mp4 || [];
       const qualities = [];
-      for (const [k, label, qnum] of [['rq', '1080P', '1080'], ['sq', '720P', '720'], ['hd', '720P', '720'], ['le', '480P', '480']]) {
-        const u = mvdata?.[k]?.downurl;
-        if (typeof u === 'string' && /^https?:\/\//i.test(u)) {
-          qualities.push({ label, quality: qnum, url: u.replace(/^http:\/\//i, 'https://'), referer: 'https://www.kugou.com/' });
+      const pickByType = (types, quality, label) => {
+        const hit = mp4List.find(
+          (m) => types.includes(Number(m?.filetype)) && Array.isArray(m?.freeflow_url) && m.freeflow_url.length > 0
+        );
+        if (hit) {
+          const urls = hit.freeflow_url.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u));
+          if (urls.length > 0) {
+            qualities.push({
+              quality,
+              label,
+              url: urls[0],
+              backupUrls: urls.slice(1),
+              referer: 'https://y.qq.com/',
+            });
+          }
         }
-      }
+      };
+      pickByType([40, 50], '1080', '1080P 超清');
+      pickByType([30], '720', '720P 高清');
+      pickByType([20, 10], '480', '480P 标清');
       if (qualities.length) {
         out.push({
-          id: `kugou_mv_${hash}`,
-          platform: 'kugou',
-          title: name || track.title,
-          artists: singer || track.artists || '',
-          coverUrl: typeof item?.Pic === 'string' ? item.Pic.replace('{size}', '400').replace(/^http:\/\//i, 'https://') : '',
-          durationMs: Number(item?.Duration) ? Number(item.Duration) * 1000 : undefined,
-          score: sc,
+          id: `qq_mv_${v.vid}`,
+          platform: 'qq',
+          platformLabel: 'QQ 音乐',
+          title: v.name || track.title,
+          artists: v.singer || track.artists || '',
+          coverUrl: v.pic,
+          durationMs: v.dur,
+          score: v.score,
           qualities,
         });
       }
@@ -135,14 +271,122 @@ async function resolveKuGouMvs(track) {
   return out;
 }
 
+export function extractKuGouMvQualities(mvdata) {
+  const qualities = [];
+  const addQ = (node, quality, label) => {
+    // IMPORTANT: Keep original http:// protocol for KuGou MV CDNs (fsmvpc.kugou.com / fsmvpc.tx.kugou.com).
+    // Rewriting to https:// triggers TLS cert hostname mismatch errors!
+    // Streams play through LocalAudioProxyServer (127.0.0.1) so http:// has zero mixed-content issues.
+    const primary = typeof node?.downurl === 'string' && /^https?:\/\//i.test(node.downurl) ? node.downurl : '';
+    const backups = Array.isArray(node?.backupdownurl)
+      ? node.backupdownurl.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u) && u !== primary)
+      : [];
+    const first = primary || backups[0];
+    if (first) {
+      qualities.push({
+        label,
+        quality,
+        url: first,
+        backupUrls: primary ? backups : backups.slice(1),
+        referer: 'https://www.kugou.com/',
+      });
+    }
+  };
+  addQ(mvdata?.rq || mvdata?.sq, '1080', '1080P 超清');
+  addQ(mvdata?.hd, '720', '720P 高清');
+  addQ(mvdata?.sd || mvdata?.le, '480', '480P 标清');
+  return qualities;
+}
+
+async function resolveKuGouMvByHashAndroid(hash, meta) {
+  try {
+    const info = await nativeFetchJson(
+      `https://m.kugou.com/app/i/mv.php?cmd=100&hash=${encodeURIComponent(hash)}&ismp3=1&ext=mp4`,
+      { Referer: 'https://www.kugou.com/' },
+      6000
+    );
+    const qualities = extractKuGouMvQualities(info?.mvdata || {});
+    if (!qualities.length) return null;
+    return {
+      id: `kugou_mv_${hash}`,
+      platform: 'kugou',
+      platformLabel: '酷狗音乐',
+      title: meta.title,
+      artists: meta.artists || '',
+      coverUrl: meta.coverUrl || '',
+      durationMs: meta.durationMs,
+      score: meta.score,
+      qualities,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function resolveKuGouMvs(track) {
+  const out = [];
+  const seenHashes = new Set();
+  const directHash = String(track.data?.mvhash || track.data?.mvHash || track.data?.MvHash || '').trim();
+  if (directHash && directHash.length >= 16) {
+    const hit = await resolveKuGouMvByHashAndroid(directHash, {
+      title: track.title,
+      artists: track.artists || '',
+      score: 100,
+    });
+    if (hit) {
+      seenHashes.add(directHash.toUpperCase());
+      out.push(hit);
+    }
+  }
+  try {
+    const q = encodeURIComponent(`${track.title} ${track.artists || ''}`.trim());
+    const sr = await nativeFetchJson(
+      `https://mvsearch.kugou.com/mv_search?keyword=${q}&page=1&pagesize=6&platform=WebFilter`,
+      { Referer: 'https://www.kugou.com/' },
+      6000
+    );
+    for (const item of (sr?.data?.lists || []).slice(0, 4)) {
+      const hash = String(item?.MvHash || item?.Hash || '').trim();
+      if (!hash || seenHashes.has(hash.toUpperCase())) continue;
+      const name = String(item?.MvName || '').replace(/<\/?em>/gi, '').trim();
+      const singer = String(item?.SingerName || '').replace(/<\/?em>/gi, '').trim();
+      const sc = matchScore(track.title, track.artists, name, singer);
+      if (sc < 45) continue;
+      const hit = await resolveKuGouMvByHashAndroid(hash, {
+        title: name || track.title,
+        artists: singer || track.artists || '',
+        coverUrl: typeof item?.Pic === 'string' ? item.Pic.replace('{size}', '400').replace(/^http:\/\//i, 'https://') : '',
+        durationMs: Number(item?.Duration) ? Number(item.Duration) * 1000 : undefined,
+        score: sc,
+      });
+      if (hit) {
+        seenHashes.add(hash.toUpperCase());
+        out.push(hit);
+      }
+      if (out.length >= 2) break;
+    }
+  } catch {
+    // ignore
+  }
+  return out;
+}
+
 export async function resolveTrackMvsAndroid(track) {
   if (!track?.title) return [];
-  const results = await Promise.allSettled([resolveNetEaseMvs(track), resolveKuGouMvs(track)]);
+  const results = await Promise.allSettled([
+    resolveNetEaseMvs(track),
+    resolveQQMvs(track),
+    resolveKuGouMvs(track),
+  ]);
   const all = [];
   for (const r of results) {
     if (r.status === 'fulfilled' && Array.isArray(r.value)) all.push(...r.value);
   }
-  all.sort((a, b) => ((b.score || 50) + (b.platform === track.source ? 12 : 0)) - ((a.score || 50) + (a.platform === track.source ? 12 : 0)));
+  all.sort((a, b) => {
+    const rankA = (a.score || 50) + (a.platform === track.source ? 12 : 0) + (a.qualities?.length || 0) * 2;
+    const rankB = (b.score || 50) + (b.platform === track.source ? 12 : 0) + (b.qualities?.length || 0) * 2;
+    return rankB - rankA;
+  });
   return all;
 }
 

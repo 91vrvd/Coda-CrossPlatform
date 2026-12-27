@@ -201,7 +201,9 @@ public class LocalAudioProxyServer {
             int code = conn.getResponseCode();
             String msg = conn.getResponseMessage();
             String contentType = conn.getContentType();
-            if (contentType == null || contentType.isEmpty()) contentType = "audio/mpeg";
+            if (contentType == null || contentType.isEmpty() || contentType.toLowerCase(Locale.US).startsWith("application/octet-stream")) {
+                contentType = guessRemoteMime(target.url);
+            }
             long contentLength = conn.getContentLengthLong();
             String contentRange = conn.getHeaderField("Content-Range");
 
@@ -325,10 +327,20 @@ public class LocalAudioProxyServer {
         return new long[]{start, end};
     }
 
+    private static String guessRemoteMime(String rawUrl) {
+        String clean = rawUrl == null ? "" : rawUrl.toLowerCase(Locale.US);
+        int q = clean.indexOf('?');
+        if (q >= 0) clean = clean.substring(0, q);
+        if (clean.endsWith(".mp4") || clean.endsWith(".m4v")) return "video/mp4";
+        if (clean.endsWith(".webm")) return "video/webm";
+        return guessMime(clean);
+    }
+
     private static String guessMime(String name) {
         String lower = name.toLowerCase(Locale.US);
         if (lower.endsWith(".flac")) return "audio/flac";
         if (lower.endsWith(".wav")) return "audio/wav";
+        if (lower.endsWith(".m4v")) return "video/mp4";
         if (lower.endsWith(".m4a") || lower.endsWith(".mp4")) return "audio/mp4";
         if (lower.endsWith(".ogg") || lower.endsWith(".opus")) return "audio/ogg";
         if (lower.endsWith(".aac")) return "audio/aac";

@@ -33,6 +33,17 @@ function artistTokens(artists) {
         .map((x) => norm(x))
         .filter((x) => x.length >= 1);
 }
+function titleParts(s) {
+    const base = String(s || '');
+    const parts = [norm(base), norm(stripBrackets(base))];
+    for (const seg of base.split(/\s*[/／|｜]\s*|\s+[-—–]\s+/)) {
+        const n1 = norm(seg);
+        const n2 = norm(stripBrackets(seg));
+        if (n1) parts.push(n1);
+        if (n2) parts.push(n2);
+    }
+    return [...new Set(parts.filter(Boolean))];
+}
 function matchScore(title, artists, candTitle, candArtists) {
     const t1 = norm(title);
     const t2 = norm(candTitle);
@@ -41,11 +52,13 @@ function matchScore(title, artists, candTitle, candArtists) {
     if (!t1 || !t2)
         return 0;
     let score = 0;
+    const p1 = titleParts(title);
+    const p2 = titleParts(candTitle);
     if (t1 === t2) {
         score += 65;
     }
-    else if (s1 && s2 && s1 === s2) {
-        score += 56;
+    else if ((s1 && s2 && s1 === s2) || p1.some((x) => p2.includes(x))) {
+        score += 58;
     }
     else {
         const a = s1 || t1;
