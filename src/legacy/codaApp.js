@@ -1,4 +1,5 @@
 import { APP_VERSION } from '../version.js';
+import StorageDirsCard from '../features/StorageDirsCard.jsx';
 import { PLAYBACK_MODES, getPlaybackModeMeta, resolveNextTrackIndex, loadPersistedPlaybackMode, savePersistedPlaybackMode } from '../features/playbackModeEngine.js';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Reconstructed readable React 19 UI module from Coda Studio 0.2.1
@@ -2170,9 +2171,41 @@ class jh {
     return this.analyser ? (this.analyser.getByteFrequencyData(s), true) : false;
   }
   updateMediaSession(s) {
-    "mediaSession" in navigator && (navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist, album: s.album || "Coda Studio", artwork: s.artwork ? [{ src: s.artwork, sizes: "512x512", type: "image/jpeg" }] : [] }), navigator.mediaSession.setActionHandler("play", s.onPlay), navigator.mediaSession.setActionHandler("pause", s.onPause), navigator.mediaSession.setActionHandler("previoustrack", s.onPrev), navigator.mediaSession.setActionHandler("nexttrack", s.onNext), navigator.mediaSession.setActionHandler("seekto", (a) => {
+    if (!("mediaSession" in navigator)) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: s.title,
+      artist: s.artist,
+      album: s.album || "Coda Studio",
+      artwork: s.artwork ? [{ src: s.artwork, sizes: "512x512" }] : [],
+    });
+    navigator.mediaSession.setActionHandler("play", s.onPlay);
+    navigator.mediaSession.setActionHandler("pause", s.onPause);
+    navigator.mediaSession.setActionHandler("previoustrack", s.onPrev);
+    navigator.mediaSession.setActionHandler("nexttrack", s.onNext);
+    navigator.mediaSession.setActionHandler("seekto", (a) => {
       a.seekTime != null && s.onSeekTo(a.seekTime);
-    }));
+    });
+    try {
+      navigator.mediaSession.setActionHandler("seekbackward", (a) => {
+        const off = a.seekOffset || 10;
+        s.onSeekTo(Math.max(0, (s.position || 0) - off));
+      });
+      navigator.mediaSession.setActionHandler("seekforward", (a) => {
+        const off = a.seekOffset || 10;
+        const max = Number.isFinite(s.duration) && s.duration > 0 ? s.duration : (s.position || 0) + off;
+        s.onSeekTo(Math.min(max, (s.position || 0) + off));
+      });
+    } catch {}
+    navigator.mediaSession.playbackState = s.isPlaying ? "playing" : "paused";
+    if (Number.isFinite(s.duration) && s.duration > 0 && typeof navigator.mediaSession.setPositionState === "function") {
+      try {
+        navigator.mediaSession.setPositionState({
+          duration: s.duration,
+          playbackRate: Number.isFinite(s.playbackRate) && s.playbackRate > 0 ? s.playbackRate : 1,
+          position: Math.min(Math.max(Number(s.position) || 0, 0), s.duration),
+        });
+      } catch {}
+    }
   }
 }
 const ve = new jh(), ai = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"], kh = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88], wh = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
@@ -2664,14 +2697,27 @@ const d = nr((t, s) => {
           }
         }
         E(k, A), Date.now() - Ai >= 3500 && b(false);
+        if ("mediaSession" in navigator && typeof navigator.mediaSession.setPositionState === "function" && Number.isFinite(A) && A > 0 && Date.now() - (window.__codaLastMSPos || 0) >= 1000) {
+          window.__codaLastMSPos = Date.now();
+          try {
+            navigator.mediaSession.playbackState = s().isPlaying ? "playing" : "paused";
+            navigator.mediaSession.setPositionState({
+              duration: A,
+              playbackRate: Number(S.playbackRate) > 0 ? Number(S.playbackRate) : 1,
+              position: Math.min(Math.max(k, 0), A),
+            });
+          } catch {}
+        }
       }), S.addEventListener("loadedmetadata", () => {
-        ve.isActiveElement(S) && (!s().currentStreamUrl || s().isLoadingTrack || Number.isFinite(S.duration) && t({ duration: S.duration }));
+        ve.isActiveElement(S) && (!s().currentStreamUrl || s().isLoadingTrack || Number.isFinite(S.duration) && (t({ duration: S.duration }), s().resyncMediaControls()));
       }), S.addEventListener("play", () => {
         var P, k;
-        ve.isActiveElement(S) && (s().isLoadingTrack || !s().currentStreamUrl || (u && (u.wall = performance.now(), u.pos = S.currentTime), Ye = true, Wt = Date.now(), t({ isPlaying: true }), (k = (P = window.codaAPI) == null ? void 0 : P.setAudioPlayingState) == null || k.call(P, true), j()));
+        ve.isActiveElement(S) && (s().isLoadingTrack || !s().currentStreamUrl || (u && (u.wall = performance.now(), u.pos = S.currentTime), Ye = true, Wt = Date.now(), t({ isPlaying: true }), (k = (P = window.codaAPI) == null ? void 0 : P.setAudioPlayingState) == null || k.call(P, true), j(), s().resyncMediaControls()));
       }), S.addEventListener("pause", () => {
         var P, k;
-        ve.isActiveElement(S) && (!s().currentStreamUrl || s().isLoadingTrack || !S.paused || (N(S), c(), !S.ended && !S.error && (t({ isPlaying: false }), (k = (P = window.codaAPI) == null ? void 0 : P.setAudioPlayingState) == null || k.call(P, false), j(), b(false))));
+        ve.isActiveElement(S) && (!s().currentStreamUrl || s().isLoadingTrack || !S.paused || (N(S), c(), !S.ended && !S.error && (t({ isPlaying: false }), (k = (P = window.codaAPI) == null ? void 0 : P.setAudioPlayingState) == null || k.call(P, false), j(), b(false), s().resyncMediaControls())));
+      }), S.addEventListener("seeked", () => {
+        ve.isActiveElement(S) && s().currentStreamUrl && s().resyncMediaControls();
       }), S.addEventListener("error", () => {
         var k;
         if (!ve.isActiveElement(S)) return;
@@ -2823,6 +2869,36 @@ const d = nr((t, s) => {
         he.setDesktopLyricsFontSize(he.desktopLyricsFontSize - 2);
       } else if (Z === "lyricsToggleLines") {
         he.setDesktopLyricsLines(he.desktopLyricsLines === 2 ? 1 : 2);
+      } else if (Z === "duck") {
+        const duckFactor = Math.max(0.1, Math.min(1, Number(codaCtrlVal) || 0.25));
+        if (window.__codaPreDuckVol == null) window.__codaPreDuckVol = ve.volume ?? he.volume;
+        ve.setVolume(Math.min(window.__codaPreDuckVol, duckFactor));
+      } else if (Z === "unduck") {
+        if (window.__codaPreDuckVol != null) {
+          ve.setVolume(window.__codaPreDuckVol);
+          window.__codaPreDuckVol = null;
+        }
+      } else if (Z === "resumeAfterInterruption") {
+        if (!he.isPlaying && !he.isLoadingTrack && he.currentTrack) {
+          const targetVol = window.__codaPreDuckVol != null ? window.__codaPreDuckVol : he.volume;
+          window.__codaPreDuckVol = null;
+          ve.setVolume(Math.min(targetVol, 0.15));
+          he.togglePlay();
+          let step = 0;
+          const fadeTimer = window.setInterval(() => {
+            step += 1;
+            const ratio = step / 6;
+            ve.setVolume(Math.min(targetVol, 0.15 + (targetVol - 0.15) * ratio));
+            if (step >= 6) window.clearInterval(fadeTimer);
+          }, 35);
+        }
+      } else if (Z === "routeChanged") {
+        he.resyncMediaControls();
+        window.codaAPI?.getSystemVolume?.().then((info) => {
+          if (info && typeof info.volume === "number" && !info.isVolumeFixed) {
+            window.__codaSysVol = info.volume;
+          }
+        }).catch(() => {});
       }
     }), (ce = (Q = window.codaAPI).onScanProgress) == null || ce.call(Q, (Z) => t({ scanProgress: Z })), window.codaAPI.onToast((Z) => s().toast(Z)), (xe = (ue = window.codaAPI).onLyricsOptions) == null || xe.call(ue, (Z) => {
       t(Z), Z.desktopLyricsEnabled && j();
@@ -3237,11 +3313,11 @@ const d = nr((t, s) => {
     const i = Math.max(0, Math.min(1, n)), l = s().youtubeSession;
     l && window.codaAPI.controlYouTube(l.token, "volume", i), ve.setVolume(i), t({ volume: i }), o();
   }, cyclePlayMode: () => {
-    const n = ["sequence", "loop", "single", "shuffle"], i = s().playMode, l = n[(n.indexOf(i) + 1) % n.length];
+    const n = ["sequence", "loop", "single", "shuffle", "roaming"], i = s().playMode, l = n[(n.indexOf(i) + 1) % n.length];
     s().setPlayMode(l);
   }, setPlayMode: (n) => {
-    vt(), t({ playMode: n }), o();
-    const i = { sequence: "\u987A\u5E8F\u64AD\u653E", loop: "\u5217\u8868\u5FAA\u73AF", single: "\u5355\u66F2\u5FAA\u73AF", shuffle: "\u968F\u673A\u64AD\u653E" };
+    vt(), savePersistedPlaybackMode(n), t({ playMode: n }), o();
+    const i = { sequence: "\u987A\u5E8F\u64AD\u653E", loop: "\u5217\u8868\u5FAA\u73AF", single: "\u5355\u66F2\u5FAA\u73AF", shuffle: "\u968F\u673A\u64AD\u653E", roaming: "\u97F3\u4E50\u6F2B\u6E38" };
     s().toast(`\u64AD\u653E\u6A21\u5F0F\uFF1A${i[n]}`);
   }, addToQueue: (n) => {
     vt(), t((i) => ({ queue: [...i.queue, an({ ...n, queueItemId: void 0 })] })), b(false), s().toast(`\u5DF2\u6DFB\u52A0\u5230\u5F85\u64AD\u961F\u5217\uFF1A${n.title}`);
@@ -3301,11 +3377,21 @@ const d = nr((t, s) => {
     }
   }, resyncMediaControls: () => {
     const n = s();
-    n.currentTrack && ve.updateMediaSession({ title: n.currentTrack.title, artist: n.currentTrack.artists, album: n.currentTrack.album, artwork: n.currentTrack.coverUrl, onPlay: () => {
-      s().isPlaying || s().togglePlay();
-    }, onPause: () => {
-      s().isPlaying && s().togglePlay();
-    }, onPrev: () => void s().prevTrack(), onNext: () => void s().nextTrack(), onSeekTo: (i) => s().seekTo(i) });
+    n.currentTrack && ve.updateMediaSession({
+      title: n.currentTrack.title,
+      artist: n.currentTrack.artists,
+      album: n.currentTrack.album,
+      artwork: n.currentTrack.coverUrl,
+      isPlaying: !!n.isPlaying,
+      position: Number(n.currentTime) || 0,
+      duration: Number(n.duration) || 0,
+      playbackRate: Number(n.studio?.tuning?.playbackSpeed) > 0 ? Number(n.studio.tuning.playbackSpeed) : 1,
+      onPlay: () => { s().isPlaying || s().togglePlay(); },
+      onPause: () => { s().isPlaying && s().togglePlay(); },
+      onPrev: () => void s().prevTrack(),
+      onNext: () => void s().nextTrack(),
+      onSeekTo: (i) => s().seekTo(i),
+    });
   }, downloadTrack: async (n, i) => {
     var S;
     const l = s(), r = `${n.source}:${n.id}:${Date.now()}`, w = i || l.desiredQuality;
@@ -4582,12 +4668,12 @@ const Wh = () => {
     });
     return () => cancelAnimationFrame(Y);
   }, [t, K, n]), !t) return null;
-  const Se = r.deviceProfile === "car_audio", Ae = !r.fxEnabled || c ? "\u539F\u58F0\u76F4\u901A" : ((rt = [...Us, ...r.customEqPresets].find((Y) => Y.id === r.selectedPresetId)) == null ? void 0 : rt.name) || "\u81EA\u5B9A\u4E49 EQ", je = r.tuning.pitchSemitones, pe = r.tuning.playbackSpeed, Z = !!r.tuning.varispeedMode, he = r.tuning.speedCompensation !== false, Ne = io(je), Re = ((ot = r.currentTheory) == null ? void 0 : ot.bpm) || 112, Pe = Math.round(Re * pe), Fe = je + (Z ? Math.round(12 * Math.log2(pe)) : 0), Ce = r.currentTheory ? Nh(r.currentTheory.keyName, Fe) : "C \u5927\u8C03", nt = { sequence: "\u987A\u5E8F", loop: "\u5FAA\u73AF", single: "\u5355\u66F2", shuffle: "\u968F\u673A" }[i];
+  const Se = r.deviceProfile === "car_audio", Ae = !r.fxEnabled || c ? "\u539F\u58F0\u76F4\u901A" : ((rt = [...Us, ...r.customEqPresets].find((Y) => Y.id === r.selectedPresetId)) == null ? void 0 : rt.name) || "\u81EA\u5B9A\u4E49 EQ", je = r.tuning.pitchSemitones, pe = r.tuning.playbackSpeed, Z = !!r.tuning.varispeedMode, he = r.tuning.speedCompensation !== false, Ne = io(je), Re = ((ot = r.currentTheory) == null ? void 0 : ot.bpm) || 112, Pe = Math.round(Re * pe), Fe = je + (Z ? Math.round(12 * Math.log2(pe)) : 0), Ce = r.currentTheory ? Nh(r.currentTheory.keyName, Fe) : "C \u5927\u8C03", nt = { sequence: "\u987A\u5E8F", loop: "\u5FAA\u73AF", single: "\u5355\u66F2", shuffle: "\u968F\u673A", roaming: "\u6F2B\u6E38" }[i] || "\u5FAA\u73AF";
   return e.jsxs("div", { className: "fluid-overlay driving-overlay np-overlay-enter", children: [e.jsx(hr, { coverUrl: m == null ? void 0 : m.coverUrl, palette: x, playing: b, powerSaveMode: c, bgStyle: g, bgOpacity: p, bgBlur: v, heartbeatIntensity: N }), e.jsx("div", { className: "driving-scroll", children: e.jsxs("div", { className: "driving-container", children: [e.jsxs("div", { className: "driving-topbar", style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }, children: [e.jsxs("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [e.jsx("button", { className: "icon-btn", style: { width: 38, height: 38, borderRadius: "50%", background: "rgba(255,255,255,0.14)", color: "#fff" }, onClick: () => s(false), title: a ? "\u8FD4\u56DE\u64AD\u653E\u8BE6\u60C5\u9875" : "\u6536\u8D77\u97F3\u6548\u4E0E\u8C03\u8282", children: e.jsx(Dt, { size: 20 }) }), e.jsxs("div", { style: { display: "inline-flex", alignItems: "center", gap: 7, padding: "7px 14px", borderRadius: 99, background: "rgba(255,255,255,0.14)", border: "1px solid rgba(255,255,255,0.18)", fontSize: 13, fontWeight: 700 }, children: [e.jsx(si, { size: 15 }), " \u97F3\u6548\u4E0E\u8C03\u8282"] })] }), e.jsxs("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [e.jsx("button", { className: "icon-btn", style: { width: 38, height: 38, borderRadius: "50%", background: "rgba(255,255,255,0.14)", color: "#fff" }, onClick: () => {
     s(false), o(false), y("recognize");
   }, title: "\u542C\u6B4C\u8BC6\u66F2", children: e.jsx(Jt, { size: 18 }) }), e.jsxs("button", { className: "btn", style: { borderRadius: 99, background: "rgba(255,255,255,0.14)", borderColor: "rgba(255,255,255,0.14)", color: "#fff", padding: "7px 14px" }, onClick: () => s(false), children: [e.jsx(Ho, { size: 14 }), " ", a ? "\u8FD4\u56DE\u64AD\u653E\u9875" : "\u8FD4\u56DE\u4E3B\u9875"] })] })] }), c && e.jsx("button", { onClick: () => h(false), style: { border: "1px solid rgba(34,197,94,0.4)", background: "rgba(34,197,94,0.18)", color: "#fff", borderRadius: 14, padding: "9px 14px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", textAlign: "center" }, children: "\u5F53\u524D\u5904\u4E8E\u8F7B\u91CF\u7701\u7535\u6A21\u5F0F\uFF0C\u5B9E\u65F6\u97F3\u9891 DSP \u5DF2\u65C1\u8DEF \xB7 \u70B9\u6B64\u6062\u590D" }), e.jsxs("div", { className: "glass-card", style: { display: "flex", alignItems: "center", gap: 14, padding: "12px 14px" }, children: [m != null && m.coverUrl ? e.jsx("img", { src: m.coverUrl, alt: "", style: { width: 58, height: 58, borderRadius: 12, objectFit: "cover", flexShrink: 0 } }) : e.jsx("div", { style: { width: 58, height: 58, borderRadius: 12, background: "rgba(255,255,255,0.12)", display: "grid", placeItems: "center", fontSize: 24, flexShrink: 0 }, children: "\u266A" }), e.jsxs("div", { style: { flex: 1, minWidth: 0 }, children: [e.jsx("div", { style: { fontSize: 18, fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }, children: m ? m.title : "\u672A\u5728\u64AD\u653E\u6B4C\u66F2" }), e.jsx("div", { style: { fontSize: 13.5, opacity: 0.72, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }, children: m ? m.artists : "\u8BF7\u4ECE\u63A8\u8350\u6216\u63A2\u7D22\u9875\u9009\u62E9\u4E00\u9996\u97F3\u4E50" })] }), e.jsx("button", { className: "icon-btn", style: { width: 42, height: 42, borderRadius: "50%", background: "rgba(255,255,255,0.14)", color: "#fff", flexShrink: 0 }, onClick: () => {
     V(), U("\u5DF2\u91CD\u65B0\u540C\u6B65\u7CFB\u7EDF\u5A92\u4F53 / \u84DD\u7259\u6B4C\u540D\u4E0E\u5207\u6B4C\u63A7\u5236");
-  }, title: "\u5237\u65B0\u7CFB\u7EDF\u5A92\u4F53\u4E0E\u84DD\u7259\u6B4C\u540D\u63A7\u5236", children: e.jsx(st, { size: 18 }) })] }), e.jsx(xa, { children: (Y, qe) => e.jsxs("div", { className: "glass-card", style: { padding: "14px 16px" }, children: [e.jsx("input", { type: "range", className: "coda-slider", min: 0, max: Math.max(1, L), step: 0.1, value: Math.min(Y, Math.max(1, L)), onChange: (H) => k(Number(H.target.value)), style: { width: "100%", background: `linear-gradient(90deg, rgba(255,255,255,0.92) ${qe}%, rgba(255,255,255,0.24) ${qe}%)` } }), e.jsxs("div", { style: { display: "flex", justifyContent: "space-between", marginTop: 8, fontSize: 12.5, opacity: 0.78, fontVariantNumeric: "tabular-nums" }, children: [e.jsx("span", { children: Xe(Y) }), e.jsxs("span", { children: ["-", Xe(Math.max(0, L - Y))] })] })] }) }), e.jsxs("div", { className: "driving-transport", children: [e.jsx("button", { className: "driving-skip-btn", onClick: () => void S(), title: "\u4E0A\u4E00\u9996", children: e.jsx(kn, { size: 30, fill: "currentColor" }) }), e.jsx("button", { className: "driving-play-btn", onClick: () => void w(), title: "\u64AD\u653E / \u6682\u505C", children: T ? e.jsx(Ze, { size: 32, className: "spin" }) : b ? e.jsx(Cs, { size: 34, fill: "currentColor" }) : e.jsx(Be, { size: 34, fill: "currentColor", style: { marginLeft: 4 } }) }), e.jsx("button", { className: "driving-skip-btn", onClick: () => void P(), title: "\u4E0B\u4E00\u9996", children: e.jsx(wn, { size: 30, fill: "currentColor" }) })] }), E && e.jsxs("div", { style: { display: "flex", alignItems: "center", gap: 10, padding: "0 6px" }, children: [e.jsx("button", { className: "icon-btn", style: { width: 28, height: 28, background: "rgba(255,255,255,0.12)", color: "#fff", borderRadius: 8 }, onClick: () => A(D - 0.05), children: e.jsx(Os, { size: 14 }) }), e.jsx(Xt, { size: 15, opacity: 0.75 }), e.jsx(Cn, { style: { flex: 1, minWidth: 0 }, trackBg: (Y) => `linear-gradient(90deg, rgba(255,255,255,0.9) ${Y}%, rgba(255,255,255,0.24) ${Y}%)` }), e.jsx("button", { className: "icon-btn", style: { width: 28, height: 28, background: "rgba(255,255,255,0.12)", color: "#fff", borderRadius: 8 }, onClick: () => A(D + 0.05), children: e.jsx(Bt, { size: 14 }) })] }), e.jsxs("div", { className: "driving-quick-row", children: [e.jsxs("button", { className: `driving-quick-tile ${K ? "active" : ""}`, onClick: () => oe(!K), children: [e.jsx(Yt, { size: 20 }), e.jsxs("span", { children: ["\u5217\u8868 ", I.length] })] }), e.jsxs("button", { className: `driving-quick-tile ${j ? "active" : ""}`, onClick: () => m && void R(m), children: [e.jsx(tt, { size: 20, fill: j ? "#fff" : "none", color: "#fff" }), e.jsx("span", { children: "\u559C\u6B22" })] }), e.jsxs("button", { className: "driving-quick-tile", onClick: () => void q(), children: [e.jsx(Kt, { size: 20 }), e.jsx("span", { children: "\u76F8\u4F3C" })] }), e.jsxs("button", { ref: ue, className: `driving-quick-tile ${l > 0 ? "active" : ""}`, onClick: () => re(!ie), children: [e.jsx(Oi, { size: 20 }), e.jsx("span", { children: l > 0 ? `${l}\u5206` : "\u5B9A\u65F6" })] }), e.jsxs("button", { className: "driving-quick-tile", onClick: F, children: [i === "shuffle" ? e.jsx(Ts, { size: 20 }) : i === "single" ? e.jsx(hi, { size: 20 }) : e.jsx(Ns, { size: 20 }), e.jsx("span", { children: nt })] })] }), ie && e.jsxs("div", { ref: ce, className: "glass-card", style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "10px 14px" }, children: [e.jsx("span", { style: { fontSize: 13, fontWeight: 600 }, children: "\u5B9A\u65F6\u5173\u95ED" }), e.jsx("div", { style: { display: "flex", gap: 6 }, children: [0, 15, 30, 45, 60].map((Y) => e.jsx("button", { className: `preset-pill ${l > 0 && Y > 0 && Math.abs(l - Y) <= 1 ? "active" : ""}`, style: { padding: "6px 10px", fontSize: 12 }, onClick: () => {
+  }, title: "\u5237\u65B0\u7CFB\u7EDF\u5A92\u4F53\u4E0E\u84DD\u7259\u6B4C\u540D\u63A7\u5236", children: e.jsx(st, { size: 18 }) })] }), e.jsx(xa, { children: (Y, qe) => e.jsxs("div", { className: "glass-card", style: { padding: "14px 16px" }, children: [e.jsx("input", { type: "range", className: "coda-slider", min: 0, max: Math.max(1, L), step: 0.1, value: Math.min(Y, Math.max(1, L)), onChange: (H) => k(Number(H.target.value)), style: { width: "100%", background: `linear-gradient(90deg, rgba(255,255,255,0.92) ${qe}%, rgba(255,255,255,0.24) ${qe}%)` } }), e.jsxs("div", { style: { display: "flex", justifyContent: "space-between", marginTop: 8, fontSize: 12.5, opacity: 0.78, fontVariantNumeric: "tabular-nums" }, children: [e.jsx("span", { children: Xe(Y) }), e.jsxs("span", { children: ["-", Xe(Math.max(0, L - Y))] })] })] }) }), e.jsxs("div", { className: "driving-transport", children: [e.jsx("button", { className: "driving-skip-btn", onClick: () => void S(), title: "\u4E0A\u4E00\u9996", children: e.jsx(kn, { size: 30, fill: "currentColor" }) }), e.jsx("button", { className: "driving-play-btn", onClick: () => void w(), title: "\u64AD\u653E / \u6682\u505C", children: T ? e.jsx(Ze, { size: 32, className: "spin" }) : b ? e.jsx(Cs, { size: 34, fill: "currentColor" }) : e.jsx(Be, { size: 34, fill: "currentColor", style: { marginLeft: 4 } }) }), e.jsx("button", { className: "driving-skip-btn", onClick: () => void P(), title: "\u4E0B\u4E00\u9996", children: e.jsx(wn, { size: 30, fill: "currentColor" }) })] }), E && e.jsxs("div", { style: { display: "flex", alignItems: "center", gap: 10, padding: "0 6px" }, children: [e.jsx("button", { className: "icon-btn", style: { width: 28, height: 28, background: "rgba(255,255,255,0.12)", color: "#fff", borderRadius: 8 }, onClick: () => A(D - 0.05), children: e.jsx(Os, { size: 14 }) }), e.jsx(Xt, { size: 15, opacity: 0.75 }), e.jsx(Cn, { style: { flex: 1, minWidth: 0 }, trackBg: (Y) => `linear-gradient(90deg, rgba(255,255,255,0.9) ${Y}%, rgba(255,255,255,0.24) ${Y}%)` }), e.jsx("button", { className: "icon-btn", style: { width: 28, height: 28, background: "rgba(255,255,255,0.12)", color: "#fff", borderRadius: 8 }, onClick: () => A(D + 0.05), children: e.jsx(Bt, { size: 14 }) })] }), e.jsxs("div", { className: "driving-quick-row", children: [e.jsxs("button", { className: `driving-quick-tile ${K ? "active" : ""}`, onClick: () => oe(!K), children: [e.jsx(Yt, { size: 20 }), e.jsxs("span", { children: ["\u5217\u8868 ", I.length] })] }), e.jsxs("button", { className: `driving-quick-tile ${j ? "active" : ""}`, onClick: () => m && void R(m), children: [e.jsx(tt, { size: 20, fill: j ? "#fff" : "none", color: "#fff" }), e.jsx("span", { children: "\u559C\u6B22" })] }), e.jsxs("button", { className: "driving-quick-tile", onClick: () => void q(), children: [e.jsx(Kt, { size: 20 }), e.jsx("span", { children: "\u76F8\u4F3C" })] }), e.jsxs("button", { ref: ue, className: `driving-quick-tile ${l > 0 ? "active" : ""}`, onClick: () => re(!ie), children: [e.jsx(Oi, { size: 20 }), e.jsx("span", { children: l > 0 ? `${l}\u5206` : "\u5B9A\u65F6" })] }), e.jsxs("button", { className: `driving-quick-tile ${i !== "sequence" ? "active" : ""}`, onClick: F, title: `\u64AD\u653E\u6A21\u5F0F\uFF1A${nt}\uFF08\u8F7B\u70B9\u76F4\u63A5\u5207\u6362\uFF09`, children: [i === "shuffle" ? e.jsx(Ts, { size: 20 }) : i === "single" ? e.jsx(hi, { size: 20 }) : i === "roaming" ? e.jsx(Kt, { size: 20 }) : i === "sequence" ? e.jsx(wn, { size: 20 }) : e.jsx(Ns, { size: 20 }), e.jsx("span", { children: nt })] })] }), ie && e.jsxs("div", { ref: ce, className: "glass-card", style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "10px 14px" }, children: [e.jsx("span", { style: { fontSize: 13, fontWeight: 600 }, children: "\u5B9A\u65F6\u5173\u95ED" }), e.jsx("div", { style: { display: "flex", gap: 6 }, children: [0, 15, 30, 45, 60].map((Y) => e.jsx("button", { className: `preset-pill ${l > 0 && Y > 0 && Math.abs(l - Y) <= 1 ? "active" : ""}`, style: { padding: "6px 10px", fontSize: 12 }, onClick: () => {
     $(Y), re(false);
   }, children: Y === 0 ? "\u5173\u95ED" : `${Y}\u5206\u949F` }, Y)) })] }), K && e.jsxs("div", { ref: le, className: "glass-card", style: { maxHeight: 230, overflowY: "auto", position: "relative" }, children: [e.jsxs("div", { style: { fontSize: 13.5, fontWeight: 700, marginBottom: 8 }, children: ["\u63A5\u4E0B\u6765\u64AD\u653E\uFF08", I.length, "\uFF09"] }), I.length === 0 ? e.jsx("div", { style: { fontSize: 12.5, opacity: 0.7 }, children: "\u64AD\u653E\u961F\u5217\u662F\u7A7A\u7684" }) : e.jsx(Ms, { tracks: I, stride: 46, pin: n, children: (Y, qe) => e.jsxs("div", { ref: qe === n ? Q : void 0, onClick: () => void X(Y, I), style: { display: "flex", alignItems: "center", gap: 10, padding: "7px 10px", borderRadius: 10, background: qe === n ? "var(--accent-mid)" : "transparent", cursor: "pointer" }, children: [e.jsx("span", { style: { fontSize: 12, opacity: 0.65, width: 20 }, children: qe + 1 }), e.jsxs("div", { style: { flex: 1, minWidth: 0 }, children: [e.jsx("div", { style: { fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }, children: Y.title }), e.jsx("div", { style: { fontSize: 11.5, opacity: 0.68 }, children: Y.artists })] }), e.jsx("button", { className: "icon-btn", style: { color: "rgba(255,255,255,0.65)", width: 26, height: 26 }, onClick: (H) => {
     H.stopPropagation(), B(qe);
@@ -5742,7 +5828,7 @@ const ja = ({ embedded: t = false }) => {
   }, children: "\u6E05\u7406\u7F13\u5B58" })] })] })] })] }), e.jsxs("div", { children: [e.jsx("div", { className: "sheet-group-label", style: { fontSize: 13, marginBottom: 8 }, children: "\u66F2\u5E93\u6570\u636E\u5E93\u7D22\u5F15\u4E0E\u64AD\u653E\u533A\u95F4\u7F13\u5B58\uFF08H3 / H4\uFF09" }), e.jsxs("div", { style: { ...gt, display: "flex", flexDirection: "column", gap: 14 }, children: [e.jsxs("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }, children: [e.jsxs("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [e.jsx(_l, { size: 18, color: "var(--accent)" }), e.jsxs("div", { children: [e.jsxs("div", { style: { fontWeight: 700, fontSize: 14 }, children: ["\u66F2\u5E93\u7D22\u5F15\u5F15\u64CE\uFF1A", ((Ma = et == null ? void 0 : et.db) == null ? void 0 : Ma.engine) === "sqlite" ? "SQLite WAL\uFF08\u517C\u5BB9 0.1.17 JSON \u56DE\u9000\uFF09" : "JSON \u7D22\u5F15"] }), e.jsxs("div", { style: { fontSize: 12, color: "var(--text-sec)", marginTop: 2 }, children: ["\u5DF2\u7D22\u5F15\u6587\u4EF6 ", ((Ca = et == null ? void 0 : et.db) == null ? void 0 : Ca.mediaCount) || 0, " \u6761 \xB7 \u6D41\u8F6C\u8BB0\u5F55 ", ((Na = et == null ? void 0 : et.db) == null ? void 0 : Na.transferCount) || 0, " \u6761 \xB7 \u7D22\u5F15\u5927\u5C0F ", ((((Ta = et == null ? void 0 : et.db) == null ? void 0 : Ta.dbBytes) || 0) / 1024).toFixed(1), " KB"] })] })] }), e.jsxs("button", { className: "btn", onClick: () => void Me(), children: [e.jsx(st, { size: 13 }), " \u5237\u65B0"] })] }), e.jsxs("div", { style: { borderTop: "1px solid var(--border)", paddingTop: 12, display: "flex", flexDirection: "column", gap: 10 }, children: [e.jsxs("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }, children: [e.jsxs("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [e.jsx(hc, { size: 18, color: "var(--accent)" }), e.jsxs("div", { children: [e.jsx("div", { style: { fontWeight: 700, fontSize: 14 }, children: "\u5728\u7EBF\u97F3\u9891\u533A\u95F4\u7F13\u5B58\uFF08\u62D6\u52A8\u4E0E\u91CD\u64AD\u514D\u91CD\u590D\u62C9\u53D6\uFF09" }), e.jsxs("div", { style: { fontSize: 12, color: "var(--text-sec)", marginTop: 2 }, children: ["\u5DF2\u7F13\u5B58 ", ((Pa = et == null ? void 0 : et.playbackCache) == null ? void 0 : Pa.entries) || 0, " \u9996 \xB7 \u5360\u7528 ", ((((Aa = et == null ? void 0 : et.playbackCache) == null ? void 0 : Aa.bytes) || 0) / (1024 * 1024)).toFixed(1), " MB / ", en, " MB\uFF08\u4E0D\u542B YouTube \u5B98\u65B9\u64AD\u653E\u5668\uFF09"] })] })] }), e.jsx("button", { className: `ios-switch ${xs ? "on" : ""}`, onClick: () => void tn(!xs, en) })] }), e.jsxs("div", { style: { display: "flex", alignItems: "center", gap: 12 }, children: [e.jsx("input", { type: "range", className: "coda-slider", min: 128, max: 2048, step: 64, value: en, onChange: (C) => void tn(xs, Number(C.target.value)), style: { flex: 1 } }), e.jsx("button", { className: "btn", onClick: async () => {
     var C, ke;
     await ((ke = (C = window.codaAPI) == null ? void 0 : C.clearPlaybackCache) == null ? void 0 : ke.call(C)), Le("\u5DF2\u6E05\u7A7A\u64AD\u653E\u533A\u95F4\u7F13\u5B58"), Me();
-  }, children: "\u6E05\u7A7A\u7F13\u5B58" })] })] })] })] }), e.jsxs("div", { style: { ...gt, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }, children: [e.jsxs("div", { children: [e.jsxs("div", { style: { fontWeight: 700, fontSize: 14.5 }, children: ["\u5355\u66F2\u6307\u5B9A\u97F3\u6E90\u8BB0\u5F55\uFF08", Sa, " \u9996\uFF09"] }), e.jsx("div", { style: { fontSize: 12, color: "var(--text-sec)", marginTop: 2 }, children: "\u5355\u66F2\u624B\u52A8\u6362\u6E90\u540E\u81EA\u52A8\u8BB0\u5FC6" })] }), e.jsx("button", { className: "btn", disabled: Sa === 0, onClick: g, children: "\u6E05\u7A7A\u8BB0\u5F55" })] })] }), We === "sync" && e.jsxs("div", { style: { display: "flex", flexDirection: "column", gap: 16 }, children: [
+  }, children: "\u6E05\u7A7A\u7F13\u5B58" })] })] })] })] }), e.jsx(StorageDirsCard, { onToast: Le }), e.jsxs("div", { style: { ...gt, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }, children: [e.jsxs("div", { children: [e.jsxs("div", { style: { fontWeight: 700, fontSize: 14.5 }, children: ["\u5355\u66F2\u6307\u5B9A\u97F3\u6E90\u8BB0\u5F55\uFF08", Sa, " \u9996\uFF09"] }), e.jsx("div", { style: { fontSize: 12, color: "var(--text-sec)", marginTop: 2 }, children: "\u5355\u66F2\u624B\u52A8\u6362\u6E90\u540E\u81EA\u52A8\u8BB0\u5FC6" })] }), e.jsx("button", { className: "btn", disabled: Sa === 0, onClick: g, children: "\u6E05\u7A7A\u8BB0\u5F55" })] })] }), We === "sync" && e.jsxs("div", { style: { display: "flex", flexDirection: "column", gap: 16 }, children: [
     e.jsxs("div", { style: { ...gt, display: "flex", flexDirection: "column", gap: 12 }, children: [
       e.jsxs("div", { children: [
         e.jsx("div", { style: { fontWeight: 800, fontSize: 15.5 }, children: "本地同步与一键备份（免重登账号）" }),

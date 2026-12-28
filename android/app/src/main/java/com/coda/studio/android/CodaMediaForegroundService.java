@@ -14,11 +14,15 @@ import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.net.wifi.WifiManager;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
@@ -78,19 +82,51 @@ public class CodaMediaForegroundService extends Service {
     private long currentPositionMs = 0;
     private long currentDurationMs = 0;
     private boolean noisyRegistered = false;
+    private boolean pausedByTransientFocusLoss = false;
+    private boolean isDucked = false;
+    private AudioDeviceCallback audioDeviceCallback;
 
     private final BroadcastReceiver becomingNoisyReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction()) && currentPlaying) {
+                pausedByTransientFocusLoss = false;
                 emitControl("pause", null);
             }
         }
     };
 
     private final AudioManager.OnAudioFocusChangeListener focusListener = focusChange -> {
-        if (focusChange == AudioManager.AUDIOFOCUS_LOSS || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-            if (currentPlaying) emitControl("pause", null);
+        switch (focusChange) {
+            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
+                if (currentPlaying && !isDucked) {
+                    isDucked = true;
+                    emitControl("duck", 0.25);
+                }
+                break;
+            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
+                if (currentPlaying) {
+                    pausedByTransientFocusLoss = true;
+                    emitControl("pause", null);
+                }
+                break;
+            case AudioManager.AUDIOFOCUS_GAIN:
+                if (isDucked) {
+                    isDucked = false;
+                    emitControl("unduck", 1.0);
+                }
+                if (pausedByTransientFocusLoss) {
+                    pausedByTransientFocusLoss = false;
+                    emitControl("resumeAfterInterruption", null);
+                }
+                break;
+            case AudioManager.AUDIOFOCUS_LOSS:
+                isDucked = false;
+                pausedByTransientFocusLoss = false;
+                if (currentPlaying) emitControl("pause", null);
+                break;
+            default:
+                break;
         }
     };
 
@@ -122,6 +158,22 @@ public class CodaMediaForegroundService extends Service {
                     : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
             wifiLock = wm.createWifiLock(mode, "CodaStudio::PlaybackWifiLock");
             wifiLock.setReferenceCounted(false);
+        }
+        if (audioManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            audioDeviceCallback = new AudioDeviceCallback() {
+                @Override
+                public void onAudioDevicesAdded(AudioDeviceInfo[] addedDevices) {
+                    updateMediaSessionAndNotification();
+                    emitControl("routeChanged", "added");
+                }
+
+                @Override
+                public void onAudioDevicesRemoved(AudioDeviceInfo[] removedDevices) {
+                    updateMediaSessionAndNotification();
+                    emitControl("routeChanged", "removed");
+                }
+            };
+            audioManager.registerAudioDeviceCallback(audioDeviceCallback, new Handler(Looper.getMainLooper()));
         }
     }
 
@@ -182,6 +234,15 @@ public class CodaMediaForegroundService extends Service {
             if (wifiLock != null && !wifiLock.isHeld()) wifiLock.acquire();
         } else {
             releaseLocks();
+            if (!pausedByTransientFocusLoss) {
+                abandonAudioFocus();
+            }
+        }
+    }
+
+    private void abandonAudioFocus() {
+        if (audioManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusRequest != null) {
+            try { audioManager.abandonAudioFocusRequest(focusRequest); } catch (Exception ignored) {}
         }
     }
 
@@ -337,9 +398,11 @@ public class CodaMediaForegroundService extends Service {
     @Override
     public void onDestroy() {
         releaseLocks();
-        if (audioManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusRequest != null) {
-            audioManager.abandonAudioFocusRequest(focusRequest);
+        if (audioManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && audioDeviceCallback != null) {
+            try { audioManager.unregisterAudioDeviceCallback(audioDeviceCallback); } catch (Exception ignored) {}
+            audioDeviceCallback = null;
         }
+        abandonAudioFocus();
         if (mediaSession != null) {
             mediaSession.setActive(false);
             mediaSession.release();

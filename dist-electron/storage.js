@@ -109,6 +109,8 @@ function createDefaultData() {
             autoWriteDownloadTags: true,
             playbackCacheEnabled: true,
             playbackCacheMaxMB: 512,
+            customCacheDir: '',
+            customDownloadDir: '',
             motionCover: (0, motionCover_1.motionCoverSettings)(),
             watchedFolders: [],
             desktopLyricsLines: 2,
@@ -512,9 +514,24 @@ class AppStorage {
         this.save();
         return this.data.localTracks;
     }
+    getResolvedCacheDir() {
+        const custom = String(this.data.settings?.customCacheDir || '').trim();
+        if (custom && node_path_1.default.isAbsolute(custom)) {
+            return custom;
+        }
+        return node_path_1.default.dirname(this.filePath);
+    }
+    getResolvedDownloadsDir() {
+        const custom = String(this.data.settings?.customDownloadDir || '').trim();
+        if (custom && node_path_1.default.isAbsolute(custom)) {
+            return custom;
+        }
+        return node_path_1.default.join(node_path_1.default.dirname(this.filePath), 'downloads');
+    }
     relinkMissingFiles(extraDirs = []) {
         const d = this.data;
         const dirs = new Set([
+            this.getResolvedDownloadsDir(),
             node_path_1.default.join(node_path_1.default.dirname(this.filePath), 'downloads'),
             ...(d.settings.watchedFolders || []),
             ...extraDirs,
@@ -649,7 +666,9 @@ class AppStorage {
         const target = this.data.downloadedTracks.find((t) => t.id === trackId && t.source === source);
         if (deleteFile && target?.downloadedPath && node_fs_1.default.existsSync(target.downloadedPath)) {
             const file = node_path_1.default.resolve(target.downloadedPath);
-            const dir = node_path_1.default.join(node_path_1.default.dirname(this.filePath), 'downloads');
+            const defaultDir = node_path_1.default.resolve(node_path_1.default.join(node_path_1.default.dirname(this.filePath), 'downloads'));
+            const activeDir = node_path_1.default.resolve(this.getResolvedDownloadsDir());
+            const dir = node_path_1.default.dirname(file) === activeDir ? activeDir : defaultDir;
             const shared = this.data.downloadedTracks.some((t) => t !== target && t.downloadedPath && node_path_1.default.resolve(t.downloadedPath).toLowerCase() === file.toLowerCase());
             if (shared)
                 throw new Error('该文件由多条记录共用，请只从列表移除。');

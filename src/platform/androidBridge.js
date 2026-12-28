@@ -725,6 +725,26 @@ export function installAndroidBridgeIfNeeded() {
     }),
 
     // Remote Announcement, Updater, TV Device Profile & Safe External Open
+    getSystemVolume: async () => {
+      if (isAndroidNative()) {
+        try { return await CodaNative.getSystemVolume(); } catch { /* ignore */ }
+      }
+      return { volume: 1.0, isVolumeFixed: false };
+    },
+    setSystemVolume: async (vol) => {
+      if (isAndroidNative()) {
+        try { return await CodaNative.setSystemVolume({ volume: Math.min(1, Math.max(0, Number(vol) || 0)) }); } catch { /* ignore */ }
+      }
+      return { volume: Math.min(1, Math.max(0, Number(vol) || 0)), isVolumeFixed: false };
+    },
+    onSystemVolumeChanged: (cb) => {
+      if (!isAndroidNative() || typeof cb !== 'function') return () => {};
+      let handle = null;
+      CodaNative.addListener('codaSystemVolumeChanged', (ev) => {
+        try { cb(ev); } catch { /* ignore */ }
+      }).then((h) => { handle = h; }).catch(() => {});
+      return () => { try { handle?.remove?.(); } catch { /* ignore */ } };
+    },
     getDeviceProfile: async () => {
       if (isAndroidNative()) {
         try {

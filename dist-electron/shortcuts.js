@@ -37,7 +37,8 @@ function defaults() {
     const empty = Object.fromEntries(exports.actions.map((action) => [action, '']));
     return {
         enabled: true,
-        media: true,
+        // Avoid stealing OS SMTC / hardware media keys from other players by default (Issue #4).
+        media: false,
         global: { ...empty, togglePlay: 'Ctrl+Alt+P', prev: 'Ctrl+Alt+Left', next: 'Ctrl+Alt+Right' },
         local: {
             ...empty,

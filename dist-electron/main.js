@@ -2345,6 +2345,55 @@ function registerIpcHandlers() {
         storage.patch({ settings: { ...st, playbackCacheEnabled: enabled, playbackCacheMaxMB: maxMB } });
         return audioProxy.getRangeCacheStats();
     });
+    // Custom online playback cache & download directories (Issue #3)
+    const getStorageDirsPayload = () => ({
+        customCacheDir: storage.getAll().settings.customCacheDir || '',
+        customDownloadDir: storage.getAll().settings.customDownloadDir || '',
+        effectiveCacheDir: audioProxy.cacheDir,
+        effectivePlaybackCacheDir: audioProxy.rangeCacheDir,
+        effectiveDownloadsDir: audioProxy.downloadsDir,
+        defaultCacheDir: electron_1.app.getPath('userData'),
+        defaultDownloadsDir: node_path_1.default.join(electron_1.app.getPath('userData'), 'downloads'),
+    });
+    trustedIpc.handle('storage:getDirs', () => getStorageDirsPayload());
+    trustedIpc.handle('storage:setDirs', (_e, payload = {}) => {
+        const st = storage.getAll().settings;
+        const nextCache = typeof payload.customCacheDir === 'string' ? payload.customCacheDir.trim() : (st.customCacheDir || '');
+        const nextDownload = typeof payload.customDownloadDir === 'string' ? payload.customDownloadDir.trim() : (st.customDownloadDir || '');
+        const defaultUserData = electron_1.app.getPath('userData');
+        audioProxy.setStorageDirs({
+            cacheRootDir: nextCache || defaultUserData,
+            downloadsDir: nextDownload || node_path_1.default.join(defaultUserData, 'downloads'),
+        });
+        storage.patch({ settings: { ...st, customCacheDir: nextCache, customDownloadDir: nextDownload } });
+        return getStorageDirsPayload();
+    });
+    trustedIpc.handle('storage:pickDir', async (_e, target = 'cache') => {
+        const title = target === 'downloads' ? '选择歌曲下载文件夹' : '选择在线听歌缓存文件夹';
+        const res = await electron_1.dialog.showOpenDialog(mainWindow, {
+            title,
+            properties: ['openDirectory', 'createDirectory'],
+        });
+        if (res.canceled || !res.filePaths?.[0])
+            return null;
+        return res.filePaths[0];
+    });
+    trustedIpc.handle('storage:openDir', async (_e, target = 'downloads') => {
+        const dir = target === 'cache' ? audioProxy.rangeCacheDir : audioProxy.downloadsDir;
+        node_fs_1.default.mkdirSync(dir, { recursive: true });
+        await electron_1.shell.openPath(dir);
+        return dir;
+    });
+    trustedIpc.handle('storage:resetDirs', () => {
+        const st = storage.getAll().settings;
+        const defaultUserData = electron_1.app.getPath('userData');
+        audioProxy.setStorageDirs({
+            cacheRootDir: defaultUserData,
+            downloadsDir: node_path_1.default.join(defaultUserData, 'downloads'),
+        });
+        storage.patch({ settings: { ...st, customCacheDir: '', customDownloadDir: '' } });
+        return getStorageDirsPayload();
+    });
     // LAN One-Click Sync (Server + Web Console + UDP Discovery + Peer Client)
     trustedIpc.handle('lanSync:status', () => lanSync.getStatus());
     trustedIpc.handle('lanSync:start', () => lanSync.startServer());
@@ -2527,6 +2576,15 @@ async function bootstrap() {
     motionCovers = new motionCoverCache_1.MotionCoverManager(userDataDir);
     audioProxy = new audioProxy_1.LocalAudioProxy(userDataDir, libraryDb);
     const initSettings = storage.getAll().settings;
+    try {
+        audioProxy.setStorageDirs({
+            cacheRootDir: initSettings.customCacheDir || userDataDir,
+            downloadsDir: initSettings.customDownloadDir || node_path_1.default.join(userDataDir, 'downloads'),
+        });
+    }
+    catch (err) {
+        console.warn('[storage] custom dir invalid, falling back to default:', err);
+    }
     audioProxy.setRangeCacheConfig(initSettings.playbackCacheEnabled !== false, initSettings.playbackCacheMaxMB || 512);
     await audioProxy.start();
     pluginHost = new pluginHost_1.PluginHostManager(userDataDir, {

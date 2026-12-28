@@ -132,6 +132,11 @@ const codaBridge = {
     getStorageStats: () => electron_1.ipcRenderer.invoke('storage:stats'),
     clearPlaybackCache: () => electron_1.ipcRenderer.invoke('cache:clearPlayback'),
     updatePlaybackCacheConfig: (enabled, maxMB) => electron_1.ipcRenderer.invoke('cache:updateConfig', enabled, maxMB),
+    getStorageDirs: () => electron_1.ipcRenderer.invoke('storage:getDirs'),
+    setStorageDirs: (dirs) => electron_1.ipcRenderer.invoke('storage:setDirs', dirs),
+    pickStorageDir: (target) => electron_1.ipcRenderer.invoke('storage:pickDir', target),
+    openStorageDir: (target) => electron_1.ipcRenderer.invoke('storage:openDir', target),
+    resetStorageDirs: () => electron_1.ipcRenderer.invoke('storage:resetDirs'),
     // LAN One-Click Sync
     lanSyncStatus: () => electron_1.ipcRenderer.invoke('lanSync:status'),
     lanSyncStart: () => electron_1.ipcRenderer.invoke('lanSync:start'),

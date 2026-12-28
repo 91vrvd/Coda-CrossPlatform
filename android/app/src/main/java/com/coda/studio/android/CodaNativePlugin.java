@@ -2,13 +2,16 @@
 package com.coda.studio.android;
 
 import android.Manifest;
+import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ActivityInfo;
 import android.database.Cursor;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -59,29 +62,102 @@ import java.util.concurrent.Executors;
         }
 )
 public class CodaNativePlugin extends Plugin {
+    private static final String ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION";
     private final ExecutorService ioPool = Executors.newCachedThreadPool();
     private LocalAudioProxyServer proxyServer;
+    private AudioManager audioManager;
+    private boolean volumeReceiverRegistered = false;
+
+    private final BroadcastReceiver volumeReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (!ACTION_VOLUME_CHANGED.equals(intent.getAction())) return;
+            JSObject payload = readSystemVolumeState();
+            notifyListeners("codaSystemVolumeChanged", payload);
+        }
+    };
+
+    private JSObject readSystemVolumeState() {
+        JSObject ret = new JSObject();
+        if (audioManager == null) {
+            audioManager = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        }
+        if (audioManager == null) {
+            ret.put("volume", 1.0);
+            ret.put("isVolumeFixed", false);
+            return ret;
+        }
+        int current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
+        int max = Math.max(1, audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+        ret.put("volume", Math.min(1.0, Math.max(0.0, (double) current / max)));
+        ret.put("current", current);
+        ret.put("max", max);
+        ret.put("isVolumeFixed", audioManager.isVolumeFixed());
+        return ret;
+    }
 
     @Override
     public void load() {
         super.load();
+        audioManager = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
         CodaMediaForegroundService.setControlListener((action, value) -> {
             JSObject ev = new JSObject();
             ev.put("action", action);
             if (value != null) ev.put("value", value);
             notifyListeners("codaMediaControl", ev);
         });
+        if (!volumeReceiverRegistered) {
+            try {
+                ContextCompat.registerReceiver(
+                        getContext(),
+                        volumeReceiver,
+                        new IntentFilter(ACTION_VOLUME_CHANGED),
+                        ContextCompat.RECEIVER_NOT_EXPORTED
+                );
+                volumeReceiverRegistered = true;
+            } catch (Exception ignored) {}
+        }
     }
 
     @Override
     protected void handleOnDestroy() {
         CodaMediaForegroundService.setControlListener(null);
+        if (volumeReceiverRegistered) {
+            try { getContext().unregisterReceiver(volumeReceiver); } catch (Exception ignored) {}
+            volumeReceiverRegistered = false;
+        }
         if (proxyServer != null) {
             proxyServer.stop();
             proxyServer = null;
         }
         ioPool.shutdownNow();
         super.handleOnDestroy();
+    }
+
+    @PluginMethod
+    public void getSystemVolume(PluginCall call) {
+        call.resolve(readSystemVolumeState());
+    }
+
+    @PluginMethod
+    public void setSystemVolume(PluginCall call) {
+        if (audioManager == null) {
+            audioManager = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        }
+        if (audioManager == null) {
+            call.reject("AudioManager unavailable");
+            return;
+        }
+        if (audioManager.isVolumeFixed()) {
+            call.resolve(readSystemVolumeState());
+            return;
+        }
+        double requested = call.getDouble("volume", 1.0);
+        double clamped = Math.min(1.0, Math.max(0.0, requested));
+        int max = Math.max(1, audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+        int target = (int) Math.round(clamped * max);
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0);
+        call.resolve(readSystemVolumeState());
     }
 
     @PluginMethod

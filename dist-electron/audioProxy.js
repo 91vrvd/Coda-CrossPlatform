@@ -290,6 +290,31 @@ class LocalAudioProxy {
         if (enabled)
             this.enforceRangeCacheQuota();
     }
+    setStorageDirs({ cacheRootDir, downloadsDir } = {}) {
+        const ensureSafeDir = (candidate) => {
+            if (!candidate || typeof candidate !== 'string' || !node_path_1.default.isAbsolute(candidate))
+                return null;
+            const resolved = node_path_1.default.resolve(candidate);
+            node_fs_1.default.mkdirSync(resolved, { recursive: true });
+            if (node_fs_1.default.lstatSync(resolved).isSymbolicLink())
+                throw new Error('不允许使用符号链接作为缓存或下载目录');
+            return resolved;
+        };
+        const safeCacheRoot = ensureSafeDir(cacheRootDir);
+        if (safeCacheRoot) {
+            this.cacheDir = ensureSafeDir(node_path_1.default.join(safeCacheRoot, 'audio-cache'));
+            this.rangeCacheDir = ensureSafeDir(node_path_1.default.join(safeCacheRoot, 'playback-cache'));
+        }
+        const safeDownloads = ensureSafeDir(downloadsDir);
+        if (safeDownloads) {
+            this.downloadsDir = safeDownloads;
+        }
+        return {
+            cacheDir: this.cacheDir,
+            rangeCacheDir: this.rangeCacheDir,
+            downloadsDir: this.downloadsDir,
+        };
+    }
     getRangeCacheStats() {
         let bytes = 0;
         let entries = 0;

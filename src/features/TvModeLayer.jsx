@@ -17,10 +17,9 @@ import {
   setTvFocusedElement,
 } from './tvSpatialNav.js';
 import {
-  OPEN_MODE_SHEET_EVENT,
   OPEN_PLAYLIST_SWITCHER_EVENT,
 } from './PlaybackModeSheet.jsx';
-import { getPlaybackModeMeta } from './playbackModeEngine.js';
+import { getPlaybackModeMeta, nextPlaybackMode, savePersistedPlaybackMode } from './playbackModeEngine.js';
 
 function formatClock(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -292,7 +291,12 @@ export default function TvModeLayer() {
           <button
             type="button"
             className="coda-tv-chip"
-            onClick={() => window.dispatchEvent(new CustomEvent(OPEN_MODE_SHEET_EVENT))}
+            onClick={() => {
+              const next = nextPlaybackMode(playMode);
+              savePersistedPlaybackMode(next);
+              useCodaStore.getState().setPlayMode?.(next);
+              toast?.(`播放模式：${getPlaybackModeMeta(next).label}`);
+            }}
           >
             {modeMeta.icon} {modeMeta.shortTitle}
           </button>
@@ -381,7 +385,12 @@ export default function TvModeLayer() {
                 <button
                   type="button"
                   className="coda-tv-ctrl-btn sm"
-                  onClick={() => window.dispatchEvent(new CustomEvent(OPEN_MODE_SHEET_EVENT))}
+                  onClick={() => {
+                    const next = nextPlaybackMode(playMode);
+                    savePersistedPlaybackMode(next);
+                    useCodaStore.getState().setPlayMode?.(next);
+                    toast?.(`播放模式：${getPlaybackModeMeta(next).label}`);
+                  }}
                 >
                   {modeMeta.icon} {modeMeta.label}
                 </button>
