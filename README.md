@@ -20,19 +20,19 @@
 ## 下载
 
 <!-- DOWNLOADS:START -->
-**最新版本：v1.6.1 · Windows & Android**
+**最新版本：v1.7.0 · Windows & Android**
 
 <table width="100%">
 <tr>
 <td width="50%" valign="top">
 <b>Windows</b><br>
 Windows 10 / 11（64 位）<br>
-<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.6.1/Coda-Studio-1.6.1-win-x64-Setup.exe"><b>安装版</b></a> · <a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.6.1/Coda-Studio-1.6.1-win-x64-Portable.exe"><b>便携版</b></a>
+<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.0/Coda-Studio-1.7.0-win-x64-Setup.exe"><b>安装版</b></a> · <a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.0/Coda-Studio-1.7.0-win-x64-Portable.exe"><b>便携版</b></a>
 </td>
 <td width="50%" valign="top">
 <b>Android</b><br>
 Android 8.0+（API 26–34）<br>
-<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.6.1/Coda-Studio-1.6.1-android.apk"><b>下载 APK</b></a>
+<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.0/Coda-Studio-1.7.0-android.apk"><b>下载 APK</b></a>
 </td>
 </tr>
 </table>
@@ -44,7 +44,9 @@ Android 8.0+（API 26–34）<br>
 
 ## 功能一览
 
-本软件面向 Windows 10/11、Android 8.0+ 手机/平板与**主流 Android TV 电视/盒子/投影仪**提供开源跨平台音乐体验，聚集了：**统一五模式播控（顺序/列表循环/单曲循环/随机/漫游）与不打断当前曲目的快捷歌单切换**、**智能本地音乐漫游与跨语言歌曲匹配**、**内置主流 Android TV 大屏遥控模式（自动识别小米/雷鸟/TCL/索尼/海信/创维/当贝/极米/坚果/芝杜/Shield/Fire TV/Google TV 等，支持遥控器五向键导航、10 英尺客厅全屏滚动歌词与手机免打字一键同步）**、**主页「7obuAI助手」（常见功能离线秒答 + 每日免费问答/自带 Key）与设置精准搜索**、**`.codabackup` 免重登本地备份恢复（兼容导入 Apple 端备份账号）**、**局域网安全配对同步与跨端「一起听」实时房间（互通 Apple 端）**、**自定义背景壁纸与透明度/模糊度调节**、**全部/本机/云端三维度听歌报告与外部听歌历史导入**、**AudioWorklet 母带 DSP 音效引擎**、**Windows 桌面透明歌词与全局快捷键**、**Android 原生后台播控与锁屏通知**、**三档自动播放策略、轻量省电模式与闪退一键上报**。
+本软件面向 Windows 10/11、Android 8.0+ 手机/平板与**主流 Android TV 电视/盒子/投影仪**提供开源跨平台音乐体验，聚集了：**统一五模式播控（顺序/列表循环/单曲循环/随机/漫游）与不打断当前曲目的快捷歌单切换**、**智能本地音乐漫游与跨语言歌曲匹配**、**内置主流 Android TV 大屏遥控模式（自动识别小米/雷鸟/TCL/索尼/海信/创维/当贝/极米/坚果/芝杜/Shield/Fire TV/Google TV 等，支持遥控器五向键导航、10 英尺客厅全屏滚动歌词与手机免打字一键同步）**、**主页「7obuAI助手」（常见功能离线秒答 + 每日免费问答/自带 Key）与设置精准搜索**、**`.codabackup` 免重登本地备份恢复（兼容导入 Apple 端备份账号）**、**局域网安全配对同步与跨端「一起听」实时房间（互通 Apple 端）**、**自定义背景壁纸与透明度/模糊度调节**、**Windows 自定义在线缓存/下载目录与完整 SMTC 媒体控制**、**Android 系统音量联动与 AudioFocus 打断恢复**、**云端同步离线重试队列与听歌报告 v2（日维度/专辑榜/跨源去重/CSV 与 JSON v2 备份）**、**AudioWorklet 母带 DSP 音效引擎**、**Windows 桌面透明歌词与全局快捷键**、**Android 原生后台播控与锁屏通知**、**三档自动播放策略、轻量省电模式与闪退一键上报**。
+
+**v1.7.0 更新**：四端同号升至 v1.7.0（`versionCode 10700`）——Windows 新增自定义「在线听歌缓存目录」与「下载保存目录」设置（#3），完善 SMTC/MediaSession 播放状态/进度条/快进快退并默认关闭全局媒体键避免抢占（#4）；Android 补齐 `AudioFocus` 状态机、`AudioDeviceCallback` 路由监听与 `STREAM_MUSIC` 系统音量联动；驾驶模式与 Android TV 改为单击直切 5 模式（去弹窗）；新增云端同步离线重试队列与听歌报告 v2（日维度/专辑榜/10s 跨源去重/BOM CSV/JSON v2）。
 
 **v1.6.1 紧急修复**：四端同号升至 v1.6.1，修复 Android 端酷狗 MV 强转 HTTPS 导致的证书失败问题、补齐 Android 端 QQ 音乐 MV 解析与本地代理 `video/mp4` MIME 识别，并同步增强 Windows / Android 双语斜杠标题 MV 匹配能力。
 

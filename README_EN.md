@@ -20,19 +20,19 @@ Based on [Wow-CaiCai/Coda](https://github.com/Wow-CaiCai/Coda) and [91vrvd/Coda]
 ## Downloads
 
 <!-- DOWNLOADS:START -->
-**Latest Release: v1.6.1 · Windows & Android**
+**Latest Release: v1.7.0 · Windows & Android**
 
 <table width="100%">
 <tr>
 <td width="50%" valign="top">
 <b>Windows</b><br>
 Windows 10 / 11 (64-bit)<br>
-<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.6.1/Coda-Studio-1.6.1-win-x64-Setup.exe"><b>Installer</b></a> · <a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.6.1/Coda-Studio-1.6.1-win-x64-Portable.exe"><b>Portable</b></a>
+<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.0/Coda-Studio-1.7.0-win-x64-Setup.exe"><b>Installer</b></a> · <a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.0/Coda-Studio-1.7.0-win-x64-Portable.exe"><b>Portable</b></a>
 </td>
 <td width="50%" valign="top">
 <b>Android</b><br>
 Android 8.0+ (API 26–34)<br>
-<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.6.1/Coda-Studio-1.6.1-android.apk"><b>Download APK</b></a>
+<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.0/Coda-Studio-1.7.0-android.apk"><b>Download APK</b></a>
 </td>
 </tr>
 </table>
@@ -44,7 +44,9 @@ Android 8.0+ (API 26–34)<br>
 
 ## Features at a Glance
 
-Built for Windows 10/11, Android 8.0+ phones/tablets, and **mainstream Android TVs, TV boxes & projectors**, this standalone cross-platform music client brings together: **unified 5-mode playback (Sequence / List Loop / Single Loop / Shuffle / Roaming) & non-interruptive quick playlist switching**, **smart local Music Roaming & cross-script track matching**, **built-in Android TV 10-foot remote mode** (auto-detecting Sony, TCL/FFALCON, Xiaomi/Redmi, Hisense/VIDAA, Skyworth/Coocaa, Dangbei, XGIMI, JMGO, Zidoo, Shield, Fire TV, Google TV, with D-Pad spatial focus, living-room fullscreen synced lyrics & zero-typing phone sync), **built-in 7obu AI Assistant (offline FAQ + daily free AI queries / BYOK) & direct Settings search**, **re-login-free `.codabackup` backup/restore (imports Apple backups too)**, **secure LAN sync & cross-platform Listen Together rooms (interoperable with Apple)**, **custom wallpapers with opacity/blur controls**, **All / Local / Cloud 3-scope Listening Report & external history import**, **AudioWorklet mastering DSP engine**, **Windows transparent desktop lyrics & global hotkeys**, **Android native foreground media service & lock screen controls**, **3-tier autoplay, power-saving mode & one-tap crash reporting**.
+Built for Windows 10/11, Android 8.0+ phones/tablets, and **mainstream Android TVs, TV boxes & projectors**, this standalone cross-platform music client brings together: **unified 5-mode playback (Sequence / List Loop / Single Loop / Shuffle / Roaming) & non-interruptive quick playlist switching**, **smart local Music Roaming & cross-script track matching**, **built-in Android TV 10-foot remote mode** (auto-detecting Sony, TCL/FFALCON, Xiaomi/Redmi, Hisense/VIDAA, Skyworth/Coocaa, Dangbei, XGIMI, JMGO, Zidoo, Shield, Fire TV, Google TV, with D-Pad spatial focus, living-room fullscreen synced lyrics & zero-typing phone sync), **built-in 7obu AI Assistant (offline FAQ + daily free AI queries / BYOK) & direct Settings search**, **re-login-free `.codabackup` backup/restore (imports Apple backups too)**, **secure LAN sync & cross-platform Listen Together rooms (interoperable with Apple)**, **custom wallpapers with opacity/blur controls**, **Windows custom cache/download folders & full SMTC media controls**, **Android system volume sync & AudioFocus interruption recovery**, **cloud sync offline retry queue & Listening Report v2 (daily view, Top Albums, cross-source dedup, CSV & JSON v2 backup)**, **AudioWorklet mastering DSP engine**, **Windows transparent desktop lyrics & global hotkeys**, **Android native foreground media service & lock screen controls**, **3-tier autoplay, power-saving mode & one-tap crash reporting**.
+
+**New in v1.7.0**: Unified v1.7.0 across all platforms (`versionCode 10700`) — adds Windows custom online cache & download directory settings (#3), completes SMTC/MediaSession playbackState/positionState/seek actions while defaulting `shortcuts.media` to `false` (#4), upgrades Android with a full `AudioFocus` state machine, `AudioDeviceCallback` route listener & `STREAM_MUSIC` volume sync, switches Driving/TV mode to one-tap 5-mode cycling (no modal popup), and adds the cloud sync retry queue plus Listening Report v2.
 
 **Hotfix in v1.6.1**: Unified v1.6.1 hotfix across all platforms — fixed Android KuGou MV TLS failure caused by forced HTTPS rewriting, added QQ Music MV resolution & `video/mp4` proxy MIME detection on Android, and improved bilingual slash-title MV matching on both Windows and Android.
 
