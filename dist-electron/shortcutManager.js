@@ -37,7 +37,20 @@ class ShortcutManager {
     start() {
         if (node_fs_1.default.existsSync(this.file)) {
             try {
-                this.current = (0, shortcuts_1.parseConfig)(JSON.parse(node_fs_1.default.readFileSync(this.file, 'utf8')));
+                const raw = JSON.parse(node_fs_1.default.readFileSync(this.file, 'utf8'));
+                this.current = (0, shortcuts_1.parseConfig)(raw);
+                // One-time migration for users upgrading from v1.6.x whose shortcuts.json had default media: true (Issue #4).
+                if (raw && !raw.mediaDefaultMigratedV171) {
+                    if (this.current.media === true) {
+                        this.current.media = false;
+                    }
+                    try {
+                        (0, storage_1.atomicWrite)(this.file, JSON.stringify({ ...this.current, mediaDefaultMigratedV171: true }, null, 2));
+                    }
+                    catch {
+                        /* non-fatal; will retry migration on next launch */
+                    }
+                }
             }
             catch {
                 // A broken file may previously have had all shortcuts disabled. Don't
@@ -99,7 +112,7 @@ class ShortcutManager {
         }
         if (save) {
             try {
-                (0, storage_1.atomicWrite)(this.file, JSON.stringify(next, null, 2));
+                (0, storage_1.atomicWrite)(this.file, JSON.stringify({ ...next, mediaDefaultMigratedV171: true }, null, 2));
             }
             catch {
                 rollback();

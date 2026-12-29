@@ -1427,7 +1427,7 @@ function registerIpcHandlers() {
                 const hit = await lxRuntime.resolveFromLX(track.source, songArg, desiredQuality, scriptId, lxValidator, excludedLx, true, true);
                 if (hit) {
                     return {
-                        proxyUrl: audioProxy.registerStream({ url: hit.url, encryption: hit.encryption, mimeType: hit.mimeType, bypassCache }),
+                        proxyUrl: audioProxy.registerStream({ url: hit.url, encryption: hit.encryption, mimeType: hit.mimeType, cacheKey: makeCacheKey(track.source, String(track.id), hit.quality || desiredQuality, `lx:${hit.scriptId}`, false), bypassCache }),
                         quality: hit.quality,
                         mimeType: hit.mimeType,
                         provider: `自定义音源 · ${hit.scriptName}`,
@@ -1450,7 +1450,7 @@ function registerIpcHandlers() {
                     const lxSame = await lxRuntime.resolveFromLX(track.source, songArg, desiredQuality, undefined, lxValidator, excludedLx);
                     if (lxSame) {
                         return {
-                            proxyUrl: audioProxy.registerStream({ url: lxSame.url, encryption: lxSame.encryption, mimeType: lxSame.mimeType, bypassCache }),
+                            proxyUrl: audioProxy.registerStream({ url: lxSame.url, encryption: lxSame.encryption, mimeType: lxSame.mimeType, cacheKey: makeCacheKey(track.source, String(track.id), lxSame.quality || desiredQuality, `lx:${lxSame.scriptId}`, false), bypassCache }),
                             quality: lxSame.quality,
                             mimeType: lxSame.mimeType,
                             provider: `${track.source} · ${lxSame.scriptName}`,
@@ -1488,7 +1488,7 @@ function registerIpcHandlers() {
                             const lxAlt = await lxRuntime.resolveFromLX(targetSid, altTrack, desiredQuality, undefined, lxValidator, excludedLx);
                             if (lxAlt) {
                                 return {
-                                    proxyUrl: audioProxy.registerStream({ url: lxAlt.url, encryption: lxAlt.encryption, mimeType: lxAlt.mimeType, bypassCache }),
+                                    proxyUrl: audioProxy.registerStream({ url: lxAlt.url, encryption: lxAlt.encryption, mimeType: lxAlt.mimeType, cacheKey: makeCacheKey(targetSid, String(altTrack.id || track.id), lxAlt.quality || desiredQuality, `lx:${lxAlt.scriptId}`, false), bypassCache }),
                                     quality: lxAlt.quality,
                                     mimeType: lxAlt.mimeType,
                                     provider: `${targetSid} · ${lxAlt.scriptName}`,
@@ -1554,7 +1554,7 @@ function registerIpcHandlers() {
             const lxFirst = await lxRuntime.resolveFromLX(track.source, songArg, desiredQuality, undefined, lxValidator, excludedLx, preferHQWait);
             if (lxFirst) {
                 return {
-                    proxyUrl: audioProxy.registerStream({ url: lxFirst.url, encryption: lxFirst.encryption, mimeType: lxFirst.mimeType, bypassCache }),
+                    proxyUrl: audioProxy.registerStream({ url: lxFirst.url, encryption: lxFirst.encryption, mimeType: lxFirst.mimeType, cacheKey: makeCacheKey(track.source, String(track.id), lxFirst.quality || desiredQuality, `lx:${lxFirst.scriptId}`, false), bypassCache }),
                     quality: lxFirst.quality,
                     mimeType: lxFirst.mimeType,
                     provider: `音源 · ${lxFirst.scriptName}`,
@@ -1589,7 +1589,7 @@ function registerIpcHandlers() {
             if (lxHit) {
                 if (!lowerDirectFallback || (0, lxRuntime_1.qualityTierRank)(lxHit.quality) >= (0, lxRuntime_1.qualityTierRank)(lowerDirectFallback.quality)) {
                     return {
-                        proxyUrl: audioProxy.registerStream({ url: lxHit.url, encryption: lxHit.encryption, mimeType: lxHit.mimeType, bypassCache }),
+                        proxyUrl: audioProxy.registerStream({ url: lxHit.url, encryption: lxHit.encryption, mimeType: lxHit.mimeType, cacheKey: makeCacheKey(track.source, String(track.id), lxHit.quality || desiredQuality, `lx:${lxHit.scriptId}`, false), bypassCache }),
                         quality: lxHit.quality,
                         mimeType: lxHit.mimeType,
                         provider: `音源 · ${lxHit.scriptName}`,
@@ -1649,7 +1649,7 @@ function registerIpcHandlers() {
                 const lxAlt = await lxRuntime.resolveFromLX(alt.id, altTrack, desiredQuality, undefined, lxValidator, excludedLx);
                 if (lxAlt) {
                     return {
-                        proxyUrl: audioProxy.registerStream({ url: lxAlt.url, encryption: lxAlt.encryption, mimeType: lxAlt.mimeType, bypassCache }),
+                        proxyUrl: audioProxy.registerStream({ url: lxAlt.url, encryption: lxAlt.encryption, mimeType: lxAlt.mimeType, cacheKey: makeCacheKey(alt.id, String(altTrack.id || track.id), lxAlt.quality || desiredQuality, `lx:${lxAlt.scriptId}`, false), bypassCache }),
                         quality: lxAlt.quality,
                         mimeType: lxAlt.mimeType,
                         provider: `跨平台 · ${alt.shortName} · ${lxAlt.scriptName}`,

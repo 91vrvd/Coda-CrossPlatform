@@ -5120,13 +5120,13 @@ input[type=range].coda-slider::-webkit-slider-thumb {
   background-image:
     linear-gradient(
       90deg,
-      #fff calc(var(--p, -6%) - 5%),
-      #ffffff57 calc(var(--p, -6%) + 5%));
+      #fff calc(var(--p, -11%) - 11%),
+      #ffffff59 calc(var(--p, -11%) + 11%));
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
   -webkit-text-fill-color: transparent;
-  will-change: transform, background-image;
+  will-change: transform, text-shadow;
 }
 .lyric-sub {
   font-size: 15px;

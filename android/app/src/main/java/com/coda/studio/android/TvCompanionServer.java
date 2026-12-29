@@ -1,0 +1,586 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package com.coda.studio.android;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+/**
+ * Pure-Java LAN Companion HTTP Server for Android TV mode (zero external Gradle dependencies).
+ * Serves a responsive mobile dark-glass Web UI at GET / and bridges /api/* RPC requests
+ * to the JS layer via CodaNativePlugin with session-token auth and strict body bounds.
+ */
+public class TvCompanionServer {
+    public static final int DEFAULT_PORT = 18421;
+    private static final int MAX_HEADER_BYTES = 16 * 1024;
+    private static final int MAX_JS_SOURCE_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_BODY_BYTES = 8 * 1024 * 1024;
+    private static final int RPC_TIMEOUT_SECONDS = 15;
+    private static final String TOKEN_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    public static final class RpcResponse {
+        public final int status;
+        public final String contentType;
+        public final String body;
+
+        public RpcResponse(int status, String contentType, String body) {
+            this.status = status;
+            this.contentType = contentType != null && !contentType.isEmpty()
+                    ? contentType
+                    : "application/json; charset=utf-8";
+            this.body = body != null ? body : "{}";
+        }
+    }
+
+    public interface RpcDispatcher {
+        void dispatch(String requestId, String method, String path, String query, String body);
+    }
+
+    private final RpcDispatcher dispatcher;
+    private final ConcurrentHashMap<String, CompletableFuture<RpcResponse>> pending = new ConcurrentHashMap<>();
+    private final SecureRandom random = new SecureRandom();
+    private volatile ServerSocket serverSocket;
+    private volatile ExecutorService pool;
+    private volatile boolean running = false;
+    private volatile int port = 0;
+    private volatile String token = "";
+    private volatile String lanIp = "127.0.0.1";
+    private volatile List<String> lanIps = Collections.emptyList();
+
+    public TvCompanionServer(RpcDispatcher dispatcher) {
+        this.dispatcher = dispatcher;
+    }
+
+    public synchronized JSONObject start(int preferredPort) throws IOException {
+        if (running && serverSocket != null && !serverSocket.isClosed()) {
+            refreshLanIps();
+            return getStatus();
+        }
+        token = generateToken(6);
+        refreshLanIps();
+
+        ServerSocket ss = new ServerSocket();
+        ss.setReuseAddress(true);
+        try {
+            ss.bind(new InetSocketAddress("0.0.0.0", preferredPort > 0 ? preferredPort : DEFAULT_PORT));
+        } catch (IOException bindErr) {
+            ss.bind(new InetSocketAddress("0.0.0.0", 0));
+        }
+        serverSocket = ss;
+        port = ss.getLocalPort();
+        running = true;
+        pool = Executors.newCachedThreadPool();
+        pool.execute(this::acceptLoop);
+        return getStatus();
+    }
+
+    public synchronized void stop() {
+        running = false;
+        ServerSocket ss = serverSocket;
+        serverSocket = null;
+        if (ss != null) {
+            try { ss.close(); } catch (IOException ignored) {}
+        }
+        for (Map.Entry<String, CompletableFuture<RpcResponse>> e : pending.entrySet()) {
+            e.getValue().complete(new RpcResponse(503, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"Server stopped\"}"));
+        }
+        pending.clear();
+        ExecutorService ex = pool;
+        pool = null;
+        if (ex != null) {
+            ex.shutdownNow();
+        }
+        port = 0;
+    }
+
+    public boolean completeRequest(String requestId, int status, String contentType, String body) {
+        if (requestId == null || requestId.isEmpty()) return false;
+        CompletableFuture<RpcResponse> fut = pending.remove(requestId);
+        if (fut == null) return false;
+        fut.complete(new RpcResponse(status > 0 ? status : 200, contentType, body));
+        return true;
+    }
+
+    public JSONObject getStatus() {
+        JSONObject obj = new JSONObject();
+        try {
+            obj.put("running", running);
+            obj.put("port", port);
+            obj.put("lanIp", lanIp);
+            obj.put("token", token);
+            String primaryUrl = running ? ("http://" + lanIp + ":" + port + "/?token=" + token) : "";
+            obj.put("url", primaryUrl);
+            JSONArray urls = new JSONArray();
+            if (running) {
+                for (String ip : lanIps) {
+                    urls.put("http://" + ip + ":" + port + "/?token=" + token);
+                }
+                if (urls.length() == 0) urls.put(primaryUrl);
+            }
+            obj.put("urls", urls);
+        } catch (Exception ignored) {}
+        return obj;
+    }
+
+    private void acceptLoop() {
+        while (running) {
+            ServerSocket ss = serverSocket;
+            if (ss == null || ss.isClosed()) break;
+            try {
+                Socket socket = ss.accept();
+                ExecutorService ex = pool;
+                if (ex != null && !ex.isShutdown()) {
+                    ex.execute(() -> handleClient(socket));
+                } else {
+                    socket.close();
+                }
+            } catch (IOException e) {
+                if (!running) break;
+            }
+        }
+    }
+
+    private void handleClient(Socket socket) {
+        try (Socket s = socket) {
+            s.setSoTimeout(20000);
+            BufferedInputStream in = new BufferedInputStream(s.getInputStream());
+            OutputStream out = s.getOutputStream();
+
+            String requestLine = readAsciiLine(in, MAX_HEADER_BYTES);
+            if (requestLine == null || requestLine.isEmpty()) return;
+            String[] parts = requestLine.split(" ");
+            if (parts.length < 2) {
+                sendResponse(out, 400, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"Bad request\"}");
+                return;
+            }
+            String method = parts[0].trim().toUpperCase(Locale.US);
+            String rawTarget = parts[1].trim();
+
+            Map<String, String> headers = new HashMap<>();
+            int headerBytes = requestLine.length();
+            while (true) {
+                String line = readAsciiLine(in, MAX_HEADER_BYTES);
+                if (line == null || line.isEmpty()) break;
+                headerBytes += line.length() + 2;
+                if (headerBytes > MAX_HEADER_BYTES) {
+                    sendResponse(out, 431, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"Headers too large\"}");
+                    return;
+                }
+                int idx = line.indexOf(':');
+                if (idx > 0) {
+                    headers.put(line.substring(0, idx).trim().toLowerCase(Locale.US), line.substring(idx + 1).trim());
+                }
+            }
+
+            String path = rawTarget;
+            String query = "";
+            int qIdx = rawTarget.indexOf('?');
+            if (qIdx >= 0) {
+                path = rawTarget.substring(0, qIdx);
+                query = rawTarget.substring(qIdx + 1);
+            }
+
+            if ("OPTIONS".equals(method)) {
+                sendResponse(out, 405, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"Method not allowed\"}");
+                return;
+            }
+
+            if ("GET".equals(method) && ("/".equals(path) || "/index.html".equals(path))) {
+                sendResponse(out, 200, "text/html; charset=utf-8", buildWebUiHtml());
+                return;
+            }
+
+            if (!path.startsWith("/api/")) {
+                sendResponse(out, 404, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"Not found\"}");
+                return;
+            }
+
+            // Token authentication for all /api/* endpoints (constant-time compare)
+            String presentedToken = headers.get("x-coda-token");
+            if (presentedToken == null || presentedToken.isEmpty()) {
+                presentedToken = getQueryParam(query, "token");
+            }
+            if (!tokensEqual(token, presentedToken)) {
+                sendResponse(out, 401, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"配对令牌无效，请重新扫码\"}");
+                return;
+            }
+
+            // Strictly bound body sizes (2 MB for LX JS sources, 8 MB for backups/plugins)
+            int maxAllowed = path.startsWith("/api/lx/") ? MAX_JS_SOURCE_BYTES : MAX_BODY_BYTES;
+            String body = "";
+            if ("POST".equals(method) || "PUT".equals(method) || "PATCH".equals(method)) {
+                byte[] bodyBytes = readBody(in, headers, maxAllowed);
+                if (bodyBytes == null) {
+                    sendResponse(out, 413, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"文件或请求体过大\"}");
+                    return;
+                }
+                body = new String(bodyBytes, StandardCharsets.UTF_8);
+            }
+
+            if ("GET".equals(method) && "/api/ping".equals(path)) {
+                sendResponse(out, 200, "application/json; charset=utf-8", "{\"ok\":true}");
+                return;
+            }
+
+            String reqId = UUID.randomUUID().toString();
+            CompletableFuture<RpcResponse> fut = new CompletableFuture<>();
+            pending.put(reqId, fut);
+            try {
+                if (dispatcher != null) {
+                    dispatcher.dispatch(reqId, method, path, query, body);
+                } else {
+                    fut.complete(new RpcResponse(503, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"Bridge unavailable\"}"));
+                }
+                RpcResponse resp = fut.get(RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                sendResponse(out, resp.status, resp.contentType, resp.body);
+            } catch (TimeoutException te) {
+                pending.remove(reqId);
+                sendResponse(out, 504, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"电视端响应超时，请稍后重试\"}");
+            } catch (Exception e) {
+                pending.remove(reqId);
+                sendResponse(out, 500, "application/json; charset=utf-8", "{\"ok\":false,\"error\":\"Internal server error\"}");
+            }
+        } catch (SocketTimeoutException ignored) {
+        } catch (IOException ignored) {
+        }
+    }
+
+    private static byte[] readBody(BufferedInputStream in, Map<String, String> headers, int maxBytes) throws IOException {
+        String te = headers.get("transfer-encoding");
+        if (te != null && te.toLowerCase(Locale.US).contains("chunked")) {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            while (true) {
+                String szLine = readAsciiLine(in, 256);
+                if (szLine == null) break;
+                int semi = szLine.indexOf(';');
+                if (semi >= 0) szLine = szLine.substring(0, semi);
+                int chunkLen;
+                try {
+                    chunkLen = Integer.parseInt(szLine.trim(), 16);
+                } catch (NumberFormatException e) {
+                    break;
+                }
+                if (chunkLen <= 0) {
+                    readAsciiLine(in, 256);
+                    break;
+                }
+                if (bos.size() + chunkLen > maxBytes) return null;
+                byte[] buf = new byte[Math.min(chunkLen, 8192)];
+                int remaining = chunkLen;
+                while (remaining > 0) {
+                    int n = in.read(buf, 0, Math.min(buf.length, remaining));
+                    if (n < 0) break;
+                    bos.write(buf, 0, n);
+                    remaining -= n;
+                }
+                readAsciiLine(in, 256);
+            }
+            return bos.toByteArray();
+        }
+        String clStr = headers.get("content-length");
+        if (clStr == null || clStr.isEmpty()) return new byte[0];
+        long cl;
+        try {
+            cl = Long.parseLong(clStr.trim());
+        } catch (NumberFormatException e) {
+            return new byte[0];
+        }
+        if (cl <= 0) return new byte[0];
+        if (cl > maxBytes) return null;
+        int total = (int) cl;
+        byte[] data = new byte[total];
+        int offset = 0;
+        while (offset < total) {
+            int n = in.read(data, offset, total - offset);
+            if (n < 0) break;
+            offset += n;
+        }
+        if (offset < total) {
+            byte[] trimmed = new byte[offset];
+            System.arraycopy(data, 0, trimmed, 0, offset);
+            return trimmed;
+        }
+        return data;
+    }
+
+    private static String readAsciiLine(InputStream in, int maxLen) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        int prev = -1;
+        while (true) {
+            int b = in.read();
+            if (b == -1) {
+                if (bos.size() == 0) return null;
+                break;
+            }
+            if (b == '\n') break;
+            if (b != '\r') {
+                if (bos.size() >= maxLen) throw new IOException("Line too long");
+                bos.write(b);
+            }
+            prev = b;
+            if (prev == '\n') break;
+        }
+        return new String(bos.toByteArray(), StandardCharsets.ISO_8859_1);
+    }
+
+    private static void sendResponse(OutputStream out, int status, String contentType, String body) throws IOException {
+        byte[] bodyBytes = (body != null ? body : "").getBytes(StandardCharsets.UTF_8);
+        String reason = reasonPhrase(status);
+        StringBuilder sb = new StringBuilder();
+        sb.append("HTTP/1.1 ").append(status).append(' ').append(reason).append("\r\n");
+        sb.append("Content-Type: ").append(contentType).append("\r\n");
+        sb.append("Content-Length: ").append(bodyBytes.length).append("\r\n");
+        sb.append("X-Content-Type-Options: nosniff\r\n");
+        sb.append("Cache-Control: no-store\r\n");
+        sb.append("Connection: close\r\n\r\n");
+        out.write(sb.toString().getBytes(StandardCharsets.ISO_8859_1));
+        out.write(bodyBytes);
+        out.flush();
+    }
+
+    private static String reasonPhrase(int status) {
+        switch (status) {
+            case 200: return "OK";
+            case 201: return "Created";
+            case 400: return "Bad Request";
+            case 401: return "Unauthorized";
+            case 403: return "Forbidden";
+            case 404: return "Not Found";
+            case 405: return "Method Not Allowed";
+            case 413: return "Payload Too Large";
+            case 431: return "Request Header Fields Too Large";
+            case 503: return "Service Unavailable";
+            case 504: return "Gateway Timeout";
+            default: return status >= 500 ? "Internal Server Error" : "OK";
+        }
+    }
+
+    private static String getQueryParam(String query, String key) {
+        if (query == null || query.isEmpty()) return "";
+        String[] pairs = query.split("&");
+        for (String pair : pairs) {
+            int eq = pair.indexOf('=');
+            String k = eq >= 0 ? pair.substring(0, eq) : pair;
+            try {
+                if (key.equals(URLDecoder.decode(k, "UTF-8"))) {
+                    return eq >= 0 ? URLDecoder.decode(pair.substring(eq + 1), "UTF-8") : "";
+                }
+            } catch (Exception ignored) {}
+        }
+        return "";
+    }
+
+    private static boolean tokensEqual(String expected, String provided) {
+        if (expected == null || expected.isEmpty() || provided == null || provided.isEmpty()) return false;
+        return MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8),
+                provided.trim().getBytes(StandardCharsets.UTF_8)
+        );
+    }
+
+    private String generateToken(int len) {
+        StringBuilder sb = new StringBuilder(len);
+        for (int i = 0; i < len; i++) {
+            sb.append(TOKEN_ALPHABET.charAt(random.nextInt(TOKEN_ALPHABET.length())));
+        }
+        return sb.toString();
+    }
+
+    private void refreshLanIps() {
+        List<String> preferred = new ArrayList<>();
+        List<String> others = new ArrayList<>();
+        try {
+            Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
+            while (ifaces != null && ifaces.hasMoreElements()) {
+                NetworkInterface nif = ifaces.nextElement();
+                if (!nif.isUp() || nif.isLoopback() || nif.isVirtual()) continue;
+                String name = nif.getName() != null ? nif.getName().toLowerCase(Locale.US) : "";
+                Enumeration<InetAddress> addrs = nif.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    InetAddress addr = addrs.nextElement();
+                    if (!(addr instanceof Inet4Address) || addr.isLoopbackAddress() || addr.isLinkLocalAddress()) continue;
+                    String ip = addr.getHostAddress();
+                    if (ip == null || ip.isEmpty()) continue;
+                    boolean privateLan = ip.startsWith("192.168.") || ip.startsWith("10.")
+                            || ip.matches("^172\\.(1[6-9]|2[0-9]|3[0-1])\\..*");
+                    if (privateLan && !name.contains("tun") && !name.contains("tap") && !name.contains("ppp")) {
+                        preferred.add(ip);
+                    } else {
+                        others.add(ip);
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        List<String> combined = new ArrayList<>();
+        combined.addAll(preferred);
+        combined.addAll(others);
+        lanIps = combined;
+        lanIp = combined.isEmpty() ? "127.0.0.1" : combined.get(0);
+    }
+
+    private static String buildWebUiHtml() {
+        return "<!doctype html>\n"
+                + "<html lang=\"zh-CN\">\n"
+                + "<head>\n"
+                + "<meta charset=\"utf-8\">\n"
+                + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no\">\n"
+                + "<title>Coda TV 手机遥控助手</title>\n"
+                + "<style>\n"
+                + ":root{--bg:#090b12;--card:rgba(255,255,255,.07);--border:rgba(255,255,255,.12);--text:#f5f7fb;--muted:#9aa3b5;--cyan:#38f2ff;--accent:#fa243c;--ok:#22c55e}\n"
+                + "*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}\n"
+                + "body{margin:0;background:radial-gradient(circle at top,#141b2e 0%,#090b12 58%);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Segoe UI',sans-serif;min-height:100vh;padding:14px 14px 86px}\n"
+                + ".hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}\n"
+                + ".brand{font-size:17px;font-weight:800;display:flex;align-items:center;gap:8px}\n"
+                + ".dot{width:8px;height:8px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan)}\n"
+                + ".pill{font-size:11.5px;padding:4px 10px;border-radius:99px;background:rgba(56,242,255,.14);color:var(--cyan);border:1px solid rgba(56,242,255,.35)}\n"
+                + ".card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:14px;margin-bottom:12px;backdrop-filter:blur(16px)}\n"
+                + ".np{display:flex;gap:12px;align-items:center}\n"
+                + ".np img,.ph{width:62px;height:62px;border-radius:12px;object-fit:cover;background:#1c2233;flex-shrink:0;display:grid;place-items:center;font-size:24px}\n"
+                + ".np-t{font-size:15.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n"
+                + ".np-a{font-size:12.5px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n"
+                + ".ctrls{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}\n"
+                + "button,label.btn{border:1px solid var(--border);background:rgba(255,255,255,.09);color:var(--text);border-radius:12px;padding:10px 10px;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center}\n"
+                + "button.pri,label.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}\n"
+                + "button.cy{background:rgba(56,242,255,.16);border-color:rgba(56,242,255,.45);color:var(--cyan)}\n"
+                + "button:active{transform:scale(.97)}\n"
+                + "input[type=text],input[type=url],textarea{width:100%;border:1px solid var(--border);background:rgba(0,0,0,.35);color:var(--text);border-radius:12px;padding:11px 12px;font-size:14px;outline:none}\n"
+                + "input:focus,textarea:focus{border-color:var(--cyan)}\n"
+                + "input[type=range]{width:100%;accent-color:var(--cyan)}\n"
+                + ".row{display:flex;gap:8px;align-items:center}\n"
+                + ".list{display:flex;flex-direction:column;gap:8px;margin-top:10px}\n"
+                + ".item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07)}\n"
+                + ".item-meta{flex:1;min-width:0}\n"
+                + ".item-t{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n"
+                + ".item-s{font-size:11.5px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n"
+                + ".sec{font-size:13px;font-weight:700;margin:0 0 8px;color:#dfe5f2}\n"
+                + ".grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}\n"
+                + ".tabs{position:fixed;left:12px;right:12px;bottom:12px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:6px;border-radius:16px;background:rgba(15,18,28,.95);border:1px solid var(--border);backdrop-filter:blur(18px)}\n"
+                + ".tab{border:none;background:transparent;color:var(--muted);padding:10px 6px;border-radius:11px;font-size:13px;font-weight:700}\n"
+                + ".tab.on{background:rgba(56,242,255,.16);color:var(--cyan)}\n"
+                + ".pane{display:none}.pane.on{display:block}\n"
+                + ".toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#111726;border:1px solid var(--cyan);color:#fff;padding:9px 16px;border-radius:99px;font-size:13px;z-index:999;display:none;box-shadow:0 8px 28px rgba(0,0,0,.5)}\n"
+                + ".toast.on{display:block}\n"
+                + ".hide{display:none}\n"
+                + "</style>\n"
+                + "</head>\n"
+                + "<body>\n"
+                + "<div class=\"hdr\"><div class=\"brand\"><span class=\"dot\"></span>Coda TV 手机助手</div><span id=\"statusPill\" class=\"pill\">连接中…</span></div>\n"
+                + "<div id=\"toast\" class=\"toast\"></div>\n"
+                + "<div id=\"pane-play\" class=\"pane on\">\n"
+                + "  <div class=\"card\">\n"
+                + "    <div class=\"np\"><div id=\"npCover\" class=\"ph\">♫</div><div style=\"flex:1;min-width:0\"><div id=\"npTitle\" class=\"np-t\">等待连接电视…</div><div id=\"npArtist\" class=\"np-a\">点歌 / 切歌 / 调音量实时同步</div></div></div>\n"
+                + "    <div class=\"ctrls\">\n"
+                + "      <button onclick=\"ctrl('prev')\">⏮ 上首</button>\n"
+                + "      <button class=\"pri\" id=\"playBtn\" onclick=\"ctrl('playPause')\">▶ 播放</button>\n"
+                + "      <button onclick=\"ctrl('next')\">⏭ 下首</button>\n"
+                + "      <button onclick=\"ctrl('playMode')\" id=\"modeBtn\">🔁 模式</button>\n"
+                + "    </div>\n"
+                + "    <div class=\"row\" style=\"margin-top:12px\"><span style=\"font-size:12px;color:var(--muted);width:36px\">音量</span><input id=\"vol\" type=\"range\" min=\"0\" max=\"100\" value=\"80\" onchange=\"ctrl('volume',{value:this.value/100})\"></div>\n"
+                + "  </div>\n"
+                + "  <div class=\"card\">\n"
+                + "    <div class=\"sec\">搜歌点播</div>\n"
+                + "    <div class=\"row\"><input id=\"sq\" type=\"text\" placeholder=\"输入歌名 / 歌手…\" onkeydown=\"if(event.key==='Enter')doSearch()\"><button class=\"cy\" style=\"flex-shrink:0\" onclick=\"doSearch()\">搜索</button></div>\n"
+                + "    <div id=\"searchList\" class=\"list\"></div>\n"
+                + "  </div>\n"
+                + "  <div class=\"card\">\n"
+                + "    <div class=\"sec\">电视当前队列（<span id=\"qCount\">0</span>）</div>\n"
+                + "    <div id=\"queueList\" class=\"list\"></div>\n"
+                + "  </div>\n"
+                + "</div>\n"
+                + "<div id=\"pane-input\" class=\"pane\">\n"
+                + "  <div class=\"card\">\n"
+                + "    <div class=\"sec\">远程文字 / 网址输入（告别电视遥控器打字）</div>\n"
+                + "    <textarea id=\"remoteText\" rows=\"5\" placeholder=\"粘贴搜索词、歌单名、.js 音源链接或 .codaplugin 插件链接…\"></textarea>\n"
+                + "    <div class=\"grid2\">\n"
+                + "      <button class=\"cy\" onclick=\"sendInput('fill')\">填入电视当前输入框</button>\n"
+                + "      <button class=\"pri\" onclick=\"sendInput('search')\">发送到电视搜索</button>\n"
+                + "      <button onclick=\"importLxFromText()\">导入音源网址 (.js)</button>\n"
+                + "      <button onclick=\"importPluginFromText()\">导入插件网址</button>\n"
+                + "    </div>\n"
+                + "  </div>\n"
+                + "</div>\n"
+                + "<div id=\"pane-set\" class=\"pane\">\n"
+                + "  <div class=\"card\">\n"
+                + "    <div class=\"sec\">导入 LX 自定义音源（.js，上限 2 MB）</div>\n"
+                + "    <div class=\"row\" style=\"margin-bottom:8px\"><input id=\"lxUrl\" type=\"url\" placeholder=\"粘贴在线 .js 音源网址\"><button class=\"cy\" style=\"flex-shrink:0\" onclick=\"importLxUrl()\">导入</button></div>\n"
+                + "    <label class=\"btn pri\" style=\"width:100%\">选择手机里的 .js 音源文件<input type=\"file\" accept=\".js,.txt\" class=\"hide\" onchange=\"uploadLxFile(this)\"></label>\n"
+                + "  </div>\n"
+                + "  <div class=\"card\">\n"
+                + "    <div class=\"sec\">导入插件（.codaplugin / .zip，上限 8 MB）或备份（.codabackup）</div>\n"
+                + "    <div class=\"row\" style=\"margin-bottom:8px\"><input id=\"plUrl\" type=\"url\" placeholder=\"粘贴在线插件网址\"><button class=\"cy\" style=\"flex-shrink:0\" onclick=\"importPlUrl()\">安装</button></div>\n"
+                + "    <div class=\"grid2\">\n"
+                + "      <label class=\"btn\">上传插件包<input type=\"file\" accept=\".codaplugin,.zip\" class=\"hide\" onchange=\"uploadPluginFile(this)\"></label>\n"
+                + "      <label class=\"btn\">导入 .codabackup<input type=\"file\" accept=\".codabackup,.json\" class=\"hide\" onchange=\"uploadBackupFile(this)\"></label>\n"
+                + "    </div>\n"
+                + "  </div>\n"
+                + "  <div class=\"card\"><div class=\"sec\">已安装音源</div><div id=\"lxList\" class=\"list\"></div></div>\n"
+                + "  <div class=\"card\"><div class=\"sec\">已安装插件</div><div id=\"plList\" class=\"list\"></div></div>\n"
+                + "</div>\n"
+                + "<div class=\"tabs\">\n"
+                + "  <button class=\"tab on\" data-tab=\"play\" onclick=\"sw('play')\">🎵 点歌</button>\n"
+                + "  <button class=\"tab\" data-tab=\"input\" onclick=\"sw('input')\">⌨️ 输入</button>\n"
+                + "  <button class=\"tab\" data-tab=\"set\" onclick=\"sw('set')\">⚙️ 设置</button>\n"
+                + "</div>\n"
+                + "<script>\n"
+                + "const TOKEN=new URLSearchParams(location.search).get('token')||'';\n"
+                + "const esc=s=>String(s==null?'':s).replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));\n"
+                + "let toastTimer;\n"
+                + "function tip(m){const el=document.getElementById('toast');el.textContent=m;el.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('on'),2600)}\n"
+                + "async function api(path,opt={}){const headers=Object.assign({'X-Coda-Token':TOKEN},opt.headers||{});if(opt.body&&typeof opt.body==='object'){headers['Content-Type']='application/json';opt.body=JSON.stringify(opt.body)}const r=await fetch(path,{method:opt.method||'GET',headers,body:opt.body});const t=await r.text();let j={};try{j=JSON.parse(t)}catch{j={ok:r.ok,raw:t}}if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j}\n"
+                + "function sw(id){document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='pane-'+id));document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));if(id==='set')loadAddons()}\n"
+                + "async function refresh(){try{const s=await api('/api/state');document.getElementById('statusPill').textContent='已连接';const tr=s.track;document.getElementById('npTitle').textContent=tr?tr.title:'电视尚未播放';document.getElementById('npArtist').textContent=tr?(tr.artists||''):'使用下方搜歌点播';const cv=document.getElementById('npCover');cv.outerHTML=tr&&tr.coverUrl?'<img id=\"npCover\" src=\"'+esc(tr.coverUrl)+'\">':'<div id=\"npCover\" class=\"ph\">♫</div>';document.getElementById('playBtn').textContent=s.isPlaying?'⏸ 暂停':'▶ 播放';document.getElementById('modeBtn').textContent=s.playModeLabel||'模式';if(typeof s.volume==='number')document.getElementById('vol').value=Math.round(s.volume*100);const q=Array.isArray(s.queue)?s.queue:[];document.getElementById('qCount').textContent=q.length;document.getElementById('queueList').innerHTML=q.slice(0,40).map((it,i)=>'<div class=\"item\"><div class=\"item-meta\" onclick=\"ctrl(\\'playQueueIndex\\',{index:'+i+'})\"><div class=\"item-t\">'+(i===s.queueIndex?'▶ ':'')+esc(it.title)+'</div><div class=\"item-s\">'+esc(it.artists||'')+'</div></div><button onclick=\"ctrl(\\'removeQueueIndex\\',{index:'+i+'})\">移除</button></div>').join('')||'<div class=\"item-s\">队列为空</div>'}catch(e){document.getElementById('statusPill').textContent='未连接'}}\n"
+                + "async function ctrl(action,extra){try{await api('/api/control',{method:'POST',body:Object.assign({action},extra||{})});setTimeout(refresh,150)}catch(e){tip(e.message)}}\n"
+                + "let lastResults=[];\n"
+                + "async function doSearch(){const q=document.getElementById('sq').value.trim();if(!q)return;tip('搜索中…');try{const r=await api('/api/search?q='+encodeURIComponent(q));lastResults=r.items||[];document.getElementById('searchList').innerHTML=lastResults.map((it,i)=>'<div class=\"item\"><div class=\"item-meta\"><div class=\"item-t\">'+esc(it.title)+'</div><div class=\"item-s\">'+esc(it.artists||'')+' · '+esc(it.source||'')+'</div></div><button class=\"pri\" onclick=\"playHit('+i+')\">播放</button><button onclick=\"addHit('+i+')\">队列</button></div>').join('')||'<div class=\"item-s\">未找到匹配歌曲</div>'}catch(e){tip(e.message)}}\n"
+                + "function playHit(i){if(lastResults[i])ctrl('playTrack',{track:lastResults[i]})}\n"
+                + "function addHit(i){if(lastResults[i]){ctrl('addToQueue',{track:lastResults[i]});tip('已加入电视队列')}}\n"
+                + "async function sendInput(mode){const text=document.getElementById('remoteText').value;if(!text.trim())return tip('请先输入内容');try{await api('/api/input',{method:'POST',body:{text,mode}});tip(mode==='search'?'已发送到电视搜索':'已填入电视输入框')}catch(e){tip(e.message)}}\n"
+                + "async function importLxFromText(){const url=document.getElementById('remoteText').value.trim();if(!url)return;document.getElementById('lxUrl').value=url;await importLxUrl()}\n"
+                + "async function importPluginFromText(){const url=document.getElementById('remoteText').value.trim();if(!url)return;document.getElementById('plUrl').value=url;await importPlUrl()}\n"
+                + "async function importLxUrl(){const url=document.getElementById('lxUrl').value.trim();if(!url)return tip('请输入音源网址');try{await api('/api/lx/import-url',{method:'POST',body:{url}});tip('音源已导入');document.getElementById('lxUrl').value='';loadAddons()}catch(e){tip(e.message)}}\n"
+                + "async function uploadLxFile(inp){const f=inp.files&&inp.files[0];if(!f)return;if(f.size>2*1024*1024){inp.value='';return tip('音源文件不能超过 2 MB')}try{const code=await f.text();await api('/api/lx/import-text',{method:'POST',body:{filename:f.name,code}});tip('音源已上传：'+f.name);loadAddons()}catch(e){tip(e.message)}finally{inp.value=''}}\n"
+                + "async function importPlUrl(){const url=document.getElementById('plUrl').value.trim();if(!url)return tip('请输入插件网址');try{await api('/api/plugin/import-url',{method:'POST',body:{url}});tip('插件已安装');document.getElementById('plUrl').value='';loadAddons()}catch(e){tip(e.message)}}\n"
+                + "function bufToB64(buf){const bytes=new Uint8Array(buf);let bin='';for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));return btoa(bin)}\n"
+                + "async function uploadPluginFile(inp){const f=inp.files&&inp.files[0];if(!f)return;if(f.size>8*1024*1024){inp.value='';return tip('插件包不能超过 8 MB')}try{const dataBase64=bufToB64(await f.arrayBuffer());await api('/api/plugin/import-zip',{method:'POST',body:{filename:f.name,dataBase64}});tip('插件已安装：'+f.name);loadAddons()}catch(e){tip(e.message)}finally{inp.value=''}}\n"
+                + "async function uploadBackupFile(inp){const f=inp.files&&inp.files[0];if(!f)return;if(f.size>8*1024*1024){inp.value='';return tip('备份文件不能超过 8 MB')}try{const json=await f.text();await api('/api/backup/import',{method:'POST',body:{json}});tip('备份已恢复到电视');refresh()}catch(e){tip(e.message)}finally{inp.value=''}}\n"
+                + "async function loadAddons(){try{const r=await api('/api/addons');const lx=r.lxSources||[];const pl=r.plugins||[];document.getElementById('lxList').innerHTML=lx.map(s=>'<div class=\"item\"><div class=\"item-meta\"><div class=\"item-t\">'+esc(s.name)+'</div><div class=\"item-s\">'+(s.enabled?'已启用':'已停用')+'</div></div><button onclick=\"toggleLx(\\''+esc(s.id)+'\\','+(!s.enabled)+')\">'+(s.enabled?'停用':'启用')+'</button><button onclick=\"rmLx(\\''+esc(s.id)+'\\')\">删除</button></div>').join('')||'<div class=\"item-s\">暂无音源</div>';document.getElementById('plList').innerHTML=pl.map(p=>'<div class=\"item\"><div class=\"item-meta\"><div class=\"item-t\">'+esc(p.manifest&&p.manifest.name||p.id)+'</div><div class=\"item-s\">'+(p.enabled?'运行中':'已停用')+'</div></div><button onclick=\"togglePl(\\''+esc(p.id)+'\\','+(!p.enabled)+')\">'+(p.enabled?'停用':'启用')+'</button><button onclick=\"rmPl(\\''+esc(p.id)+'\\')\">删除</button></div>').join('')||'<div class=\"item-s\">暂无插件</div>'}catch(e){tip(e.message)}}\n"
+                + "async function toggleLx(id,enabled){await api('/api/lx/toggle',{method:'POST',body:{id,enabled}});loadAddons()}\n"
+                + "async function rmLx(id){await api('/api/lx/remove',{method:'POST',body:{id}});loadAddons()}\n"
+                + "async function togglePl(id,enabled){await api('/api/plugin/toggle',{method:'POST',body:{id,enabled}});loadAddons()}\n"
+                + "async function rmPl(id){await api('/api/plugin/remove',{method:'POST',body:{id}});loadAddons()}\n"
+                + "refresh();setInterval(refresh,3500);\n"
+                + "</script>\n"
+                + "</body>\n"
+                + "</html>";
+    }
+}

@@ -65,6 +65,7 @@ public class CodaNativePlugin extends Plugin {
     private static final String ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION";
     private final ExecutorService ioPool = Executors.newCachedThreadPool();
     private LocalAudioProxyServer proxyServer;
+    private TvCompanionServer companionServer;
     private AudioManager audioManager;
     private boolean volumeReceiverRegistered = false;
 
@@ -129,6 +130,10 @@ public class CodaNativePlugin extends Plugin {
         if (proxyServer != null) {
             proxyServer.stop();
             proxyServer = null;
+        }
+        if (companionServer != null) {
+            companionServer.stop();
+            companionServer = null;
         }
         ioPool.shutdownNow();
         super.handleOnDestroy();
@@ -461,6 +466,7 @@ public class CodaNativePlugin extends Plugin {
     @PluginMethod
     public void setTvDisplayMode(PluginCall call) {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        MainActivity.tvModeActive = enabled;
         if (getActivity() != null) {
             getActivity().runOnUiThread(() -> {
                 if (enabled) {
@@ -474,6 +480,81 @@ public class CodaNativePlugin extends Plugin {
         }
         JSObject ret = new JSObject();
         ret.put("enabled", enabled);
+        call.resolve(ret);
+    }
+
+    private synchronized TvCompanionServer ensureCompanionServer() {
+        if (companionServer == null) {
+            companionServer = new TvCompanionServer((requestId, method, path, query, body) -> {
+                JSObject ev = new JSObject();
+                ev.put("requestId", requestId);
+                ev.put("method", method);
+                ev.put("path", path);
+                ev.put("query", query);
+                ev.put("body", body);
+                notifyListeners("codaTvCompanionRequest", ev);
+            });
+        }
+        return companionServer;
+    }
+
+    private static JSObject toCapacitorObject(org.json.JSONObject src) {
+        JSObject out = new JSObject();
+        if (src == null) return out;
+        Iterator<String> keys = src.keys();
+        while (keys.hasNext()) {
+            String k = keys.next();
+            out.put(k, src.opt(k));
+        }
+        return out;
+    }
+
+    @PluginMethod
+    public void startTvCompanion(PluginCall call) {
+        int preferredPort = call.getInt("port", TvCompanionServer.DEFAULT_PORT);
+        ioPool.execute(() -> {
+            try {
+                TvCompanionServer srv = ensureCompanionServer();
+                org.json.JSONObject status = srv.start(preferredPort);
+                call.resolve(toCapacitorObject(status));
+            } catch (Exception e) {
+                call.reject("Failed to start TV companion server: " + e.getMessage(), e);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void stopTvCompanion(PluginCall call) {
+        if (companionServer != null) {
+            companionServer.stop();
+        }
+        JSObject ret = new JSObject();
+        ret.put("running", false);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getTvCompanionStatus(PluginCall call) {
+        if (companionServer == null) {
+            JSObject ret = new JSObject();
+            ret.put("running", false);
+            ret.put("port", 0);
+            ret.put("url", "");
+            call.resolve(ret);
+            return;
+        }
+        call.resolve(toCapacitorObject(companionServer.getStatus()));
+    }
+
+    @PluginMethod
+    public void replyTvCompanionRequest(PluginCall call) {
+        String requestId = call.getString("requestId", "");
+        int status = call.getInt("status", 200);
+        String contentType = call.getString("contentType", "application/json; charset=utf-8");
+        String body = call.getString("body", "{}");
+        boolean ok = companionServer != null && companionServer.completeRequest(requestId, status, contentType, body);
+        JSObject ret = new JSObject();
+        ret.put("ok", ok);
         call.resolve(ret);
     }
 

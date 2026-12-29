@@ -300,10 +300,31 @@ class LocalAudioProxy {
                 throw new Error('不允许使用符号链接作为缓存或下载目录');
             return resolved;
         };
+        const prevRangeCacheDir = this.rangeCacheDir;
         const safeCacheRoot = ensureSafeDir(cacheRootDir);
         if (safeCacheRoot) {
-            this.cacheDir = ensureSafeDir(node_path_1.default.join(safeCacheRoot, 'audio-cache'));
-            this.rangeCacheDir = ensureSafeDir(node_path_1.default.join(safeCacheRoot, 'playback-cache'));
+            if (node_path_1.default.basename(safeCacheRoot).toLowerCase() === 'playback-cache') {
+                this.rangeCacheDir = safeCacheRoot;
+                this.cacheDir = ensureSafeDir(node_path_1.default.join(node_path_1.default.dirname(safeCacheRoot), 'audio-cache'));
+            }
+            else {
+                this.cacheDir = ensureSafeDir(node_path_1.default.join(safeCacheRoot, 'audio-cache'));
+                this.rangeCacheDir = ensureSafeDir(node_path_1.default.join(safeCacheRoot, 'playback-cache'));
+            }
+            node_fs_1.default.mkdirSync(this.rangeCacheDir, { recursive: true });
+            if (prevRangeCacheDir !== this.rangeCacheDir && this.db && typeof this.db.listRangeCaches === 'function') {
+                try {
+                    for (const row of this.db.listRangeCaches()) {
+                        const fp = node_path_1.default.join(this.rangeCacheDir, row.fileName);
+                        if (!node_fs_1.default.existsSync(fp)) {
+                            this.db.deleteRangeCache(row.cacheKey);
+                        }
+                    }
+                }
+                catch (err) {
+                    console.warn('[LocalAudioProxy] range cache prune failed:', err?.message || err);
+                }
+            }
         }
         const safeDownloads = ensureSafeDir(downloadsDir);
         if (safeDownloads) {
@@ -373,19 +394,24 @@ class LocalAudioProxy {
         if (!this.rangeCacheEnabled || !cacheKey || totalSize <= 0 || totalSize > 250 * 1024 * 1024 || chunk.length === 0)
             return;
         try {
+            node_fs_1.default.mkdirSync(this.rangeCacheDir, { recursive: true });
             const hash = node_crypto_1.default.createHash('sha1').update(cacheKey).digest('hex');
             const fileName = `${hash}.bin`;
             const fp = node_path_1.default.join(this.rangeCacheDir, fileName);
             const prev = this.db?.getRangeCache(cacheKey);
-            let ranges = prev && prev.totalSize === totalSize && prev.etag === etag ? prev.ranges : [];
-            if (prev && (prev.totalSize !== totalSize || prev.etag !== etag) && node_fs_1.default.existsSync(fp)) {
+            let fileExists = node_fs_1.default.existsSync(fp);
+            let ranges = fileExists && prev && prev.totalSize === totalSize && prev.etag === etag ? prev.ranges : [];
+            if (prev && (prev.totalSize !== totalSize || prev.etag !== etag) && fileExists) {
                 try {
                     node_fs_1.default.unlinkSync(fp);
+                    fileExists = false;
                 }
-                catch { /* ignore */ }
+                catch (unlinkErr) {
+                    console.warn('[LocalAudioProxy] range cache unlink failed:', unlinkErr?.message || unlinkErr);
+                }
                 ranges = [];
             }
-            const fd = node_fs_1.default.openSync(fp, node_fs_1.default.existsSync(fp) ? 'r+' : 'w+');
+            const fd = node_fs_1.default.openSync(fp, fileExists ? 'r+' : 'w+');
             try {
                 node_fs_1.default.writeSync(fd, chunk, 0, chunk.length, offset);
             }
@@ -406,7 +432,9 @@ class LocalAudioProxy {
             };
             this.db?.upsertRangeCache(rec);
         }
-        catch { /* non-fatal cache error */ }
+        catch (err) {
+            console.warn('[LocalAudioProxy] range cache write failed:', err?.message || err);
+        }
     }
     tryServeFromRangeCache(spec, req, res) {
         if (!this.rangeCacheEnabled || !spec.cacheKey || !this.db)
@@ -886,7 +914,10 @@ class LocalAudioProxy {
             let startOffset = 0;
             let expectedEnd = -1;
             let knownTotalSize = 0;
-            if (cr) {
+            if (upstream.status === 200) {
+                startOffset = 0;
+            }
+            else if (cr) {
                 const cm = /bytes\s+(\d+)-(\d+)\/(\d+|\*)/.exec(cr);
                 if (cm) {
                     startOffset = parseInt(cm[1], 10);
@@ -908,14 +939,20 @@ class LocalAudioProxy {
                         expectedEnd = parseInt(rm[2], 10) + 1;
                 }
             }
-            if (expectedEnd < 0 && cl) {
-                const parsedCl = parseInt(cl, 10);
-                if (Number.isFinite(parsedCl) && parsedCl > 0) {
+            const parsedCl = cl ? parseInt(cl, 10) : 0;
+            if (Number.isFinite(parsedCl) && parsedCl > 0) {
+                if (upstream.status === 200) {
+                    // Chromium <audio> always sends Range: bytes=0-; when origin replies 200,
+                    // always cache against parsed Content-Length!
+                    knownTotalSize = parsedCl;
+                    expectedEnd = parsedCl;
+                }
+                else if (expectedEnd < 0) {
                     expectedEnd = startOffset + parsedCl;
-                    if (!req.headers.range && upstream.status === 200)
-                        knownTotalSize = parsedCl;
                 }
             }
+            const isChunked200 = upstream.status === 200 && (!Number.isFinite(parsedCl) || parsedCl <= 0);
+            const chunkedCapBytes = Math.min(this.rangeCacheMaxMB * 1024 * 1024, 64 * 1024 * 1024);
             const etag = upstream.headers.get('etag') || upstream.headers.get('last-modified') || String(knownTotalSize);
             const qmc = encryption?.scheme === 'qmc' ? new decrypt_1.QMCDecryptor(encryption.key) : null;
             let offset = startOffset;
@@ -924,6 +961,10 @@ class LocalAudioProxy {
             const cacheBufs = [];
             let cacheBufBytes = 0;
             let cacheWriteStart = startOffset;
+            const chunkedBufs = [];
+            let chunkedBytes = 0;
+            let chunkedOverflow = false;
+            let finishedCleanly = false;
             const flushRangeCache = () => {
                 if (!spec.cacheKey || !knownTotalSize || cacheBufBytes === 0)
                     return;
@@ -946,11 +987,23 @@ class LocalAudioProxy {
                             if (qmc)
                                 qmc.decryptInPlace(chunk, offset);
                             offset += chunk.length;
-                            if (spec.cacheKey && this.rangeCacheEnabled && knownTotalSize > 0 && upstream.status < 300) {
-                                cacheBufs.push(chunk);
-                                cacheBufBytes += chunk.length;
-                                if (cacheBufBytes >= 512 * 1024)
-                                    flushRangeCache();
+                            if (spec.cacheKey && this.rangeCacheEnabled && upstream.status < 300) {
+                                if (knownTotalSize > 0) {
+                                    cacheBufs.push(chunk);
+                                    cacheBufBytes += chunk.length;
+                                    if (cacheBufBytes >= 512 * 1024)
+                                        flushRangeCache();
+                                }
+                                else if (isChunked200 && !chunkedOverflow) {
+                                    if (chunkedBytes + chunk.length <= chunkedCapBytes) {
+                                        chunkedBufs.push(chunk);
+                                        chunkedBytes += chunk.length;
+                                    }
+                                    else {
+                                        chunkedOverflow = true;
+                                        chunkedBufs.length = 0;
+                                    }
+                                }
                             }
                             if (!res.write(chunk)) {
                                 await new Promise((r) => {
@@ -990,7 +1043,16 @@ class LocalAudioProxy {
                     }
                     catch { /* fall through */ }
                 }
+                if (!streamBroken && !shortRead && !clientClosed) {
+                    finishedCleanly = true;
+                }
                 break;
+            }
+            if (isChunked200 && finishedCleanly && !chunkedOverflow && chunkedBytes > 0 && spec.cacheKey && this.rangeCacheEnabled) {
+                knownTotalSize = chunkedBytes;
+                const finalEtag = upstream.headers.get('etag') || upstream.headers.get('last-modified') || String(knownTotalSize);
+                this.writeCachedChunk(spec.cacheKey, knownTotalSize, resolvedMime, finalEtag, 0, Buffer.concat(chunkedBufs));
+                chunkedBufs.length = 0;
             }
             flushRangeCache();
             if (spec.cacheKey && this.rangeCacheEnabled)

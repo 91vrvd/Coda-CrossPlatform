@@ -42,7 +42,13 @@ export default function TvModeLayer() {
   const lyrics = useCodaStore((s) => s.lyrics);
   const lyricOffsetMs = useCodaStore((s) => s.lyricOffsetMs) || 0;
   const playMode = useCodaStore((s) => s.playMode) || 'loop';
+  const activeTab = useCodaStore((s) => s.activeTab);
+  const nowPlayingOpen = useCodaStore((s) => s.nowPlayingOpen);
   const toast = useCodaStore((s) => s.toast);
+
+  const [companionState, setCompanionState] = useState({ running: false, url: '', token: '', qr: '', error: '', loading: false });
+  const [beaconRect, setBeaconRect] = useState(null);
+  const beaconSettleRef = useRef(0);
 
   const isTv = platform.isTv;
 
@@ -236,10 +242,114 @@ export default function TvModeLayer() {
     };
   }, [isTv, platform.isAndroid, handleBackAction]);
 
-  // Ensure initial focus lands cleanly whenever TV mode, Stage, or Quick Setup opens
+  // Start / refresh pure-Java TV Companion QR server when the phone helper modal opens
+  const startCompanion = useCallback(async () => {
+    const api = typeof window !== 'undefined' ? window.codaAPI : null;
+    if (!api?.startTvCompanion) {
+      setCompanionState({ running: false, url: '', token: '', qr: '', loading: false, error: '当前环境未启用扫码服务（请在 Android TV 真机上打开）' });
+      return;
+    }
+    setCompanionState((prev) => ({ ...prev, loading: true, error: '' }));
+    try {
+      const status = await api.startTvCompanion();
+      if (status?.running && status?.url) {
+        let qr = '';
+        if (api.qrDataUrl) {
+          try { qr = await api.qrDataUrl(status.url); } catch { /* ignore */ }
+        }
+        setCompanionState({
+          running: true,
+          url: status.url,
+          token: status.token || '',
+          qr,
+          loading: false,
+          error: '',
+        });
+      } else {
+        setCompanionState({
+          running: false,
+          url: '',
+          token: '',
+          qr: '',
+          loading: false,
+          error: status?.reason || status?.error || '请在 Android TV 真机上启用手机扫码服务',
+        });
+      }
+    } catch (err) {
+      setCompanionState({
+        running: false,
+        url: '',
+        token: '',
+        qr: '',
+        loading: false,
+        error: err?.message || '启动手机扫码服务失败',
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isTv && setupOpen) {
+      startCompanion();
+    }
+  }, [isTv, setupOpen, startCompanion]);
+
+  // Track active .coda-tv-focused element with unclipped fixed Focus Beacon
+  useEffect(() => {
+    if (!isTv) {
+      setBeaconRect(null);
+      return undefined;
+    }
+    let rafId = 0;
+    const measure = () => {
+      const el = getTvFocusedElement();
+      if (!el || !document.contains(el)) {
+        setBeaconRect(null);
+        return;
+      }
+      const r = el.getBoundingClientRect();
+      if (r.width < 6 || r.height < 6) {
+        setBeaconRect(null);
+        return;
+      }
+      const pad = 4;
+      setBeaconRect({
+        left: Math.max(2, r.left - pad),
+        top: Math.max(2, r.top - pad),
+        width: Math.min(window.innerWidth - 4, r.width + pad * 2),
+        height: Math.min(window.innerHeight - 4, r.height + pad * 2),
+      });
+    };
+    const settleLoop = () => {
+      measure();
+      if (performance.now() < beaconSettleRef.current) {
+        rafId = requestAnimationFrame(settleLoop);
+      } else {
+        rafId = 0;
+      }
+    };
+    const kick = () => {
+      beaconSettleRef.current = performance.now() + 420;
+      if (!rafId) rafId = requestAnimationFrame(settleLoop);
+    };
+    kick();
+    window.addEventListener('coda:tv-focus-change', kick);
+    window.addEventListener('focusin', kick, true);
+    window.addEventListener('scroll', kick, true);
+    window.addEventListener('resize', kick);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('coda:tv-focus-change', kick);
+      window.removeEventListener('focusin', kick, true);
+      window.removeEventListener('scroll', kick, true);
+      window.removeEventListener('resize', kick);
+    };
+  }, [isTv, activeTab, nowPlayingOpen, stageOpen, setupOpen]);
+
+  // Re-anchor focus cleanly whenever route, overlay, or modal DOM changes
   useEffect(() => {
     if (!isTv) return undefined;
-    const t = setTimeout(() => {
+    let timer = null;
+    const ensureFocusInScope = () => {
       const scope = getActiveFocusScope(document);
       const list = collectFocusables(scope);
       if (list.length > 0) {
@@ -248,9 +358,30 @@ export default function TvModeLayer() {
           setTvFocusedElement(list[0]);
         }
       }
-    }, 120);
-    return () => clearTimeout(t);
-  }, [isTv, stageOpen, setupOpen]);
+    };
+    const schedule = (delay = 100) => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(ensureFocusInScope, delay);
+    };
+    schedule(120);
+    const mo = typeof MutationObserver !== 'undefined'
+      ? new MutationObserver((muts) => {
+        for (const m of muts) {
+          for (const n of m.addedNodes) {
+            if (n.nodeType === 1 && n.matches?.('.modal-backdrop, .modal-sheet, .fluid-overlay, .coda-modal, .coda-tv-setup-backdrop, [role="dialog"]')) {
+              schedule(80);
+              return;
+            }
+          }
+        }
+      })
+      : null;
+    mo?.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      if (timer) clearTimeout(timer);
+      mo?.disconnect();
+    };
+  }, [isTv, activeTab, nowPlayingOpen, stageOpen, setupOpen]);
 
   if (!isTv) return null;
 
@@ -279,7 +410,7 @@ export default function TvModeLayer() {
             className="coda-tv-chip"
             onClick={() => setSetupOpen(true)}
           >
-            📱 手机传账号 / 插件
+            📱 手机扫码辅助 / 传音源
           </button>
           <button
             type="button"
@@ -468,8 +599,8 @@ export default function TvModeLayer() {
           <div className="coda-tv-setup-card">
             <div className="coda-tv-setup-head">
               <div>
-                <h2>电视免打字 · 手机一键同步账号与插件</h2>
-                <p>遥控器输密码太麻烦？先在手机 / 电脑登录好账号和插件，再用下面任意方式 3 秒同步到电视：</p>
+                <h2>电视免打字 · 手机扫码辅助 / 传音源</h2>
+                <p>手机与电视连接同一 Wi-Fi，扫码即可在手机网页端遥控点歌、远程打字、上传 `.js` 音源、插件或 `.codabackup` 备份：</p>
               </div>
               <button
                 type="button"
@@ -478,6 +609,56 @@ export default function TvModeLayer() {
               >
                 关闭
               </button>
+            </div>
+
+            <div className="coda-tv-qr-panel">
+              <div className="coda-tv-qr-box">
+                {companionState.loading ? (
+                  <span>正在启动局域网扫码服务…</span>
+                ) : companionState.qr ? (
+                  <img src={companionState.qr} alt="手机扫码连接电视二维码" />
+                ) : (
+                  <span>{companionState.error || '暂无二维码'}</span>
+                )}
+              </div>
+              <div>
+                <div style={{ fontSize: 18, fontWeight: 800, color: '#ffffff' }}>
+                  {companionState.running ? '🟢 局域网扫码服务运行中' : '⚪ 局域网扫码服务未就绪'}
+                </div>
+                {companionState.url ? (
+                  <div className="coda-tv-qr-url">{companionState.url}</div>
+                ) : (
+                  <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.72)', margin: '8px 0 12px' }}>
+                    {companionState.error || '点击重试启动手机扫码助手，或使用下方局域网同步与备份恢复。'}
+                  </div>
+                )}
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  {companionState.token ? (
+                    <span className="coda-tv-brand-pill" style={{ borderColor: 'rgba(56,242,255,0.45)', background: 'rgba(56,242,255,0.14)', color: '#aef9ff' }}>
+                      配对令牌：{companionState.token}
+                    </span>
+                  ) : null}
+                  {companionState.url ? (
+                    <button
+                      type="button"
+                      className="coda-tv-ctrl-btn sm"
+                      onClick={() => {
+                        window.codaAPI?.copyText?.(companionState.url);
+                        toast?.('已复制扫码网址');
+                      }}
+                    >
+                      复制网址
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="coda-tv-ctrl-btn sm"
+                    onClick={() => void startCompanion()}
+                  >
+                    刷新 / 重试
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div className="coda-tv-setup-grid">
@@ -527,6 +708,24 @@ export default function TvModeLayer() {
               </button>
             </div>
           </div>
+        </div>
+      ) : null}
+
+      {/* Unclipped floating high-contrast TV Focus Beacon */}
+      {beaconRect ? (
+        <div
+          className="coda-tv-beacon"
+          aria-hidden="true"
+          style={{
+            width: beaconRect.width,
+            height: beaconRect.height,
+            transform: `translate3d(${beaconRect.left}px, ${beaconRect.top}px, 0)`,
+          }}
+        >
+          <span className="coda-tv-beacon-corner tl" />
+          <span className="coda-tv-beacon-corner tr" />
+          <span className="coda-tv-beacon-corner bl" />
+          <span className="coda-tv-beacon-corner br" />
         </div>
       ) : null}
     </>

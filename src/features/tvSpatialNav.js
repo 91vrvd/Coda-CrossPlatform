@@ -162,7 +162,11 @@ export function getActiveFocusScope(doc = document) {
     '.coda-announcement-backdrop',
     '.coda-tv-stage',
     '[role="dialog"][aria-modal="true"]',
+    '.modal-sheet',
+    '.modal-backdrop',
+    '.coda-modal',
     '[role="dialog"]',
+    '.fluid-overlay',
   ];
   for (const sel of modalSelectors) {
     const matches = Array.from(doc.querySelectorAll(sel)).filter(isElementVisible);
@@ -211,6 +215,11 @@ export function setTvFocusedElement(el) {
     try { el.focus(); } catch { /* ignore */ }
   }
   lastFocusedEl = el;
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    try {
+      window.dispatchEvent(new CustomEvent('coda:tv-focus-change', { detail: { el } }));
+    } catch { /* ignore */ }
+  }
   return el;
 }
 

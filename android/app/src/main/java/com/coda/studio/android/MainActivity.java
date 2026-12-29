@@ -12,6 +12,7 @@ import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    public static volatile boolean tvModeActive = false;
     private TvDeviceDetector.Profile deviceProfile;
 
     private final class DeviceProfileBridge {
@@ -54,8 +55,9 @@ public class MainActivity extends BridgeActivity {
                 WebView webView = getBridge() != null ? getBridge().getWebView() : null;
                 boolean isMediaOrMenu = tvKey.startsWith("MEDIA_") || tvKey.startsWith("CHANNEL_") || "MENU".equals(tvKey);
                 boolean isDpad = tvKey.startsWith("DPAD_") || "ENTER".equals(tvKey);
-                // Always forward media/menu keys; forward D-Pad/Enter on TV devices (or when TV mode active in JS)
-                if (webView != null && (isMediaOrMenu || (isDpad && deviceProfile != null && deviceProfile.isTv))) {
+                boolean isTvNow = (deviceProfile != null && deviceProfile.isTv) || tvModeActive;
+                // Always forward media/menu keys; forward D-Pad/Enter on TV devices or when TV mode is active in JS
+                if (webView != null && (isMediaOrMenu || (isDpad && isTvNow))) {
                     final String js = "window.__codaHandleNativeTvKey && window.__codaHandleNativeTvKey('" + tvKey + "');";
                     webView.post(() -> webView.evaluateJavascript(js, null));
                     if (isMediaOrMenu) {

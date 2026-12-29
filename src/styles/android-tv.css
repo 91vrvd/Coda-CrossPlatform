@@ -57,16 +57,98 @@ body.platform-tv .sidebar {
   -webkit-backdrop-filter: none !important;
 }
 
-/* Unmistakable High-Contrast 10-Foot D-Pad Focus Ring */
+/* Subtle inset ring on the focused element (paired with unclipped floating TvFocusBeacon) */
 body.platform-tv .coda-tv-focused,
 body.platform-tv :focus-visible {
-  outline: 3px solid #ffffff !important;
-  outline-offset: 2px !important;
-  box-shadow: 0 0 0 6px rgba(250, 36, 60, 0.78), 0 10px 26px rgba(0, 0, 0, 0.48) !important;
+  outline: 2px solid rgba(255, 255, 255, 0.92) !important;
+  outline-offset: -2px !important;
+  box-shadow: inset 0 0 0 2px rgba(56, 242, 255, 0.85), 0 10px 26px rgba(0, 0, 0, 0.45) !important;
   border-radius: 12px;
   position: relative;
   z-index: 25;
   transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+/* Unclipped floating high-contrast electric cyan / luminous white Focus Beacon */
+.coda-tv-beacon {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 99999;
+  border-radius: 14px;
+  border: 2.5px solid #38f2ff;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.92),
+    0 0 18px rgba(56, 242, 255, 0.65),
+    0 0 34px rgba(56, 242, 255, 0.35);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), width 0.16s cubic-bezier(0.22, 1, 0.36, 1), height 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.12s ease;
+  animation: codaTvBeaconPulse 1.8s ease-in-out infinite;
+  will-change: transform, width, height;
+}
+
+.coda-tv-beacon-corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: #ffffff;
+  border-style: solid;
+  border-width: 0;
+}
+
+.coda-tv-beacon-corner.tl { top: -4px; left: -4px; border-top-width: 4px; border-left-width: 4px; border-top-left-radius: 6px; }
+.coda-tv-beacon-corner.tr { top: -4px; right: -4px; border-top-width: 4px; border-right-width: 4px; border-top-right-radius: 6px; }
+.coda-tv-beacon-corner.bl { bottom: -4px; left: -4px; border-bottom-width: 4px; border-left-width: 4px; border-bottom-left-radius: 6px; }
+.coda-tv-beacon-corner.br { bottom: -4px; right: -4px; border-bottom-width: 4px; border-right-width: 4px; border-bottom-right-radius: 6px; }
+
+@keyframes codaTvBeaconPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.92), 0 0 16px rgba(56, 242, 255, 0.58), 0 0 28px rgba(56, 242, 255, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 0 2px #ffffff, 0 0 24px rgba(56, 242, 255, 0.9), 0 0 42px rgba(56, 242, 255, 0.45);
+  }
+}
+
+.coda-tv-qr-panel {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+  padding: 20px;
+  border-radius: 20px;
+  background: rgba(56, 242, 255, 0.06);
+  border: 1px solid rgba(56, 242, 255, 0.28);
+  margin-bottom: 18px;
+}
+
+.coda-tv-qr-box {
+  width: 220px;
+  height: 220px;
+  border-radius: 16px;
+  background: #ffffff;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #111827;
+  font-size: 13px;
+  text-align: center;
+}
+
+.coda-tv-qr-box img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 8px;
+}
+
+.coda-tv-qr-url {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+  color: #38f2ff;
+  word-break: break-all;
+  margin: 8px 0 12px;
 }
 
 body.platform-tv button.coda-tv-focused,

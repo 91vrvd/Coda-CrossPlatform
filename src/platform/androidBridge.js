@@ -17,6 +17,7 @@ import {
 } from './androidCore/mvAndLyricsAndroid.js';
 import { syncWithLanPeer } from './androidCore/lanSyncAndroid.js';
 import { buildArtistAlbumFallbackQuery, matchTrack } from './androidCore/trackMatchShared.js';
+import { createTvCompanionHandler } from '../features/tvCompanionHandler.js';
 
 function pickFileViaInput(accept, multiple = false) {
   return new Promise((resolve) => {
@@ -516,13 +517,17 @@ export function installAndroidBridgeIfNeeded() {
       });
     },
     streamWallpaperPath: async (p) => {
-      if (!p) return '';
-      if (/^(data:|blob:|https?:)/i.test(p)) return p;
-      try {
-        return localStorage.getItem('coda_android_wallpaper_v1') || p;
-      } catch {
-        return p;
+      if (!p) return null;
+      let url = p;
+      if (!/^(data:|blob:|https?:)/i.test(p)) {
+        try {
+          url = localStorage.getItem('coda_android_wallpaper_v1') || p;
+        } catch {
+          url = p;
+        }
       }
+      const isVideo = /^data:video\//i.test(url) || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(String(p));
+      return { url, kind: isVideo ? 'video' : 'image' };
     },
 
     // Transfer history
@@ -578,6 +583,14 @@ export function installAndroidBridgeIfNeeded() {
       return added.length ? added : after;
     },
     installPluginUrl: (url) => pluginHost.installFromUrl(url),
+    installPluginZipBase64: async (base64) => {
+      await initReadyPromise;
+      const clean = String(base64 || '').replace(/^data:[^;]+;base64,/, '');
+      const bin = atob(clean);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+      return pluginHost.installFromZipBuffer(bytes.buffer);
+    },
     setPluginEnabled: (id, enabled) => pluginHost.setEnabled(id, enabled),
     removePlugin: (id) => pluginHost.removePlugin(id),
     fetchPluginRepo: async (repoUrl) => {
@@ -607,6 +620,7 @@ export function installAndroidBridgeIfNeeded() {
     },
     discoverLX: (url) => discoverLXAndroid(url, store.githubToken),
     importLXUrl: (url) => lxRuntime.importFromUrl(url, store.githubToken),
+    importLXText: (code, filename = 'remote.js') => lxRuntime.importScriptTextAndReturnMeta(String(code || ''), String(filename || 'remote.js')),
     setLXEnabled: (id, enabled) => lxRuntime.setEnabled(id, enabled),
     removeLXSource: (id) => lxRuntime.remove(id),
     smartSortLXSources: () => lxRuntime.smartSort(),
@@ -699,20 +713,66 @@ export function installAndroidBridgeIfNeeded() {
     pickCustomLyricFont: async () => null,
     readFontDataUrl: async () => '',
     downloadTrack: async (track, resolved, downloadId) => {
+      const dlId = String(downloadId || Date.now());
       if (!isAndroidNative()) {
         emitToast('请在 Android 真机上使用本地下载');
-        return { ok: false };
+        return { ok: false, error: '请在 Android 真机上使用本地下载' };
       }
-      const res = await CodaNative.downloadAudio({
-        url: resolved?.url || resolved?.proxyUrl,
-        title: track?.title || 'track',
-        artist: track?.artists || '',
-        downloadId: String(downloadId || Date.now()),
-      });
-      for (const fn of downloadListeners) {
-        try { fn({ id: downloadId, progress: 100, done: true, filePath: res?.filePath }); } catch { /* ignore */ }
+      const dlUrl = resolved?.url || resolved?.proxyUrl || resolved?.rawUrl;
+      if (!dlUrl) {
+        return { ok: false, error: '未能获取到有效下载地址' };
       }
-      return res;
+      try {
+        const res = await CodaNative.downloadAudio({
+          url: dlUrl,
+          title: track?.title || 'track',
+          artist: track?.artists || '',
+          downloadId: dlId,
+        });
+        if (!res?.ok || !res?.filePath) {
+          const errMsg = res?.error || '下载失败';
+          for (const fn of downloadListeners) {
+            try { fn({ downloadId: dlId, track, status: 'error', error: errMsg }); } catch { /* ignore */ }
+          }
+          return { ok: false, error: errMsg };
+        }
+        const updatedTrack = {
+          ...(track && typeof track === 'object' ? track : {}),
+          id: track?.id ?? track?.songId ?? String(Date.now()),
+          source: track?.source || 'netease',
+          downloadedPath: res.filePath,
+          localPath: res.filePath,
+          fileOrigin: 'download',
+          downloadedAt: Date.now(),
+        };
+        try {
+          const all = await store.getAll();
+          const existing = Array.isArray(all.downloadedTracks) ? all.downloadedTracks : [];
+          const nextList = [
+            updatedTrack,
+            ...existing.filter((x) => x && typeof x === 'object' && x.id != null && !(x.id === updatedTrack.id && x.source === updatedTrack.source)),
+          ];
+          await store.patch({ downloadedTracks: nextList });
+        } catch { /* non-fatal persistence error */ }
+        for (const fn of downloadListeners) {
+          try {
+            fn({
+              downloadId: dlId,
+              track: updatedTrack,
+              status: 'done',
+              percent: 100,
+              filePath: res.filePath,
+            });
+          } catch { /* ignore */ }
+        }
+        return { ok: true, filePath: res.filePath, track: updatedTrack };
+      } catch (err) {
+        const errMsg = err?.message || '下载失败';
+        for (const fn of downloadListeners) {
+          try { fn({ downloadId: dlId, track, status: 'error', error: errMsg }); } catch { /* ignore */ }
+        }
+        return { ok: false, error: errMsg };
+      }
     },
     openDownloadsDir: async () => false,
     fetchLyrics: (track) => fetchLyricsAndroid(track),
@@ -765,6 +825,20 @@ export function installAndroidBridgeIfNeeded() {
       }
       return { enabled: Boolean(enabled) };
     },
+    startTvCompanion: async (opts = {}) => {
+      if (!isAndroidNative()) {
+        return { running: false, unsupported: true, reason: '请在 Android 设备上使用电视扫码辅助服务' };
+      }
+      return CodaNative.startTvCompanion(opts);
+    },
+    stopTvCompanion: async () => {
+      if (!isAndroidNative()) return { running: false };
+      return CodaNative.stopTvCompanion();
+    },
+    getTvCompanionStatus: async () => {
+      if (!isAndroidNative()) return { running: false, port: 0, url: '' };
+      return CodaNative.getTvCompanionStatus();
+    },
     fetchAnnouncement: () => fetchAnnouncementAndroid(APP_VERSION),
     checkAppUpdate: () => checkAppUpdateAndroid(APP_VERSION, store.githubToken),
     openExternal: async (url) => {
@@ -780,4 +854,25 @@ export function installAndroidBridgeIfNeeded() {
 
   window.__codaAndroidBridge = true;
   window.codaAPI = bridge;
+
+  if (isAndroidNative()) {
+    const companionHandler = createTvCompanionHandler({
+      getStore: () => window.__codaStore,
+      api: bridge,
+    });
+    try {
+      CodaNative.addListener('codaTvCompanionRequest', async (ev) => {
+        if (!ev?.requestId) return;
+        const resp = await companionHandler(ev);
+        try {
+          await CodaNative.replyTvCompanionRequest({
+            requestId: ev.requestId,
+            status: resp.status,
+            contentType: resp.contentType,
+            body: resp.body,
+          });
+        } catch { /* ignore reply errors */ }
+      });
+    } catch { /* ignore */ }
+  }
 }

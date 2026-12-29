@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import React, { useEffect, useState } from 'react';
 
-export default function StorageDirsCard({ onToast }) {
+export default function StorageDirsCard({ onToast, onDirsChanged }) {
   const [dirs, setDirs] = useState(null);
   const api = typeof window !== 'undefined' ? window.codaAPI : null;
   const supported = Boolean(api && typeof api.getStorageDirs === 'function');
@@ -29,6 +29,7 @@ export default function StorageDirsCard({ onToast }) {
         : { customCacheDir: picked };
       const updated = await api.setStorageDirs(payload);
       setDirs(updated);
+      onDirsChanged?.(updated);
       onToast?.(target === 'downloads' ? '已更新歌曲下载文件夹' : '已更新在线听歌缓存文件夹');
     } catch (err) {
       onToast?.(`设置文件夹失败：${err?.message || err}`);
@@ -39,6 +40,7 @@ export default function StorageDirsCard({ onToast }) {
     try {
       const updated = await api.resetStorageDirs();
       setDirs(updated);
+      onDirsChanged?.(updated);
       onToast?.('已恢复默认缓存与下载文件夹');
     } catch (err) {
       onToast?.(`恢复默认失败：${err?.message || err}`);
