@@ -35,6 +35,73 @@ electron_1.app.commandLine.appendSwitch('disable-backgrounding-occluded-windows'
 electron_1.app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 electron_1.app.commandLine.appendSwitch('enable-accelerated-video-decode');
 electron_1.app.commandLine.appendSwitch('enable-gpu-rasterization');
+// Register privileged offline scheme for authentic 19-mode Folia WebGL/PixiJS/Three.js stage
+electron_1.protocol.registerSchemesAsPrivileged([
+    {
+        scheme: 'coda-folia',
+        privileges: {
+            standard: true,
+            secure: true,
+            supportFetchAPI: true,
+            corsEnabled: true,
+            stream: true,
+        },
+    },
+]);
+const FOLIA_STAGE_MIMES = {
+    '.html': 'text/html; charset=utf-8',
+    '.htm': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.mjs': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+    '.woff2': 'font/woff2',
+    '.woff': 'font/woff',
+    '.ttf': 'font/ttf',
+    '.otf': 'font/otf',
+    '.ttc': 'font/collection',
+    '.wasm': 'application/wasm',
+    '.fpx': 'application/octet-stream',
+};
+function registerFoliaStageProtocol() {
+    const roots = [
+        node_path_1.default.resolve(__dirname, '..', 'dist', 'folia-stage'),
+        node_path_1.default.resolve(__dirname, '..', 'public', 'folia-stage'),
+    ];
+    electron_1.protocol.handle('coda-folia', (request) => {
+        try {
+            const parsed = new URL(request.url);
+            const rawPath = decodeURIComponent(parsed.pathname || '/coda-stage.html');
+            const rel = rawPath.replace(/^\/+/, '') || 'coda-stage.html';
+            for (const root of roots) {
+                const candidate = node_path_1.default.resolve(root, rel);
+                if ((candidate === root || candidate.startsWith(root + node_path_1.default.sep)) && node_fs_1.default.existsSync(candidate) && node_fs_1.default.statSync(candidate).isFile()) {
+                    const ext = node_path_1.default.extname(candidate).toLowerCase();
+                    const mime = FOLIA_STAGE_MIMES[ext] || 'application/octet-stream';
+                    const data = node_fs_1.default.readFileSync(candidate);
+                    return new Response(data, {
+                        status: 200,
+                        headers: {
+                            'Content-Type': mime,
+                            'Access-Control-Allow-Origin': '*',
+                            'Cache-Control': 'no-cache',
+                        },
+                    });
+                }
+            }
+            return new Response('Not Found', { status: 404, headers: { 'Access-Control-Allow-Origin': '*' } });
+        }
+        catch {
+            return new Response('Bad Request', { status: 400, headers: { 'Access-Control-Allow-Origin': '*' } });
+        }
+    });
+}
 const youtube_1 = require("./youtube");
 const lxRepository_1 = require("./lxRepository");
 const youtubePlayer_1 = require("./youtubePlayer");
@@ -2568,8 +2635,14 @@ function registerIpcHandlers() {
         const pcm = new Float32Array(pcmArray);
         return await (0, recognition_1.recognizeAudioPCM8k)(pcm, durationSec);
     });
+    trustedIpc.handle('folia:getStageUrl', () => {
+        return devServer
+            ? './folia-stage/coda-stage.html?obs=1&splash=0'
+            : 'coda-folia://stage/coda-stage.html?obs=1&splash=0';
+    });
 }
 async function bootstrap() {
+    registerFoliaStageProtocol();
     const userDataDir = electron_1.app.getPath('userData');
     storage = new storage_1.AppStorage(userDataDir, electron_1.safeStorage);
     libraryDb = new libraryDb_1.LibraryDatabase(userDataDir);

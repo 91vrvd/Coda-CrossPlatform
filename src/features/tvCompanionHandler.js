@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Pure-JS RPC handler for Android TV Phone QR Companion Server (unit-testable in Node).
+// Powers 4 phone tabs: Keyboard/Virtual Remote, Play/Queue/Folia-19, Addons/Backup, Account Cookies.
 import { getPlaybackModeMeta, nextPlaybackMode, savePersistedPlaybackMode } from './playbackModeEngine.js';
 import { parseLocalBackupArchive, summarizeBackupArchive } from './localBackup.js';
+import {
+  FOLIA_BACKGROUND_MODES,
+  FOLIA_STAGE_MODES,
+  resolveFoliaBackgroundMode,
+  resolveFoliaStageMode,
+} from './foliaRegistry.js';
 
 const MAX_LX_BYTES = 2 * 1024 * 1024;
 const MAX_PLUGIN_B64_CHARS = Math.ceil((8 * 1024 * 1024) / 3) * 4 + 64;
@@ -66,14 +73,43 @@ export function createTvCompanionHandler({
   api = (typeof window !== 'undefined' ? window.codaAPI : null),
   onRemoteText,
   onRemoteSearch,
+  onRemoteKey,
+  getInputContext,
 } = {}) {
+  const defaultGetInputContext = () => {
+    if (typeof window !== 'undefined' && window.__codaTvInputContext) {
+      return window.__codaTvInputContext;
+    }
+    if (typeof document === 'undefined') return { active: false, label: '当前输入框', placeholder: '', value: '' };
+    const el = document.activeElement;
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
+      return {
+        active: true,
+        label: el.getAttribute('aria-label') || el.placeholder || '电视输入框',
+        placeholder: el.placeholder || '',
+        value: String(el.value || '').slice(0, 200),
+      };
+    }
+    const fallback = document.querySelector('input[type="text"], input[type="search"], textarea');
+    if (fallback) {
+      return {
+        active: true,
+        label: fallback.getAttribute('aria-label') || fallback.placeholder || '电视输入框',
+        placeholder: fallback.placeholder || '',
+        value: String(fallback.value || '').slice(0, 200),
+      };
+    }
+    return { active: false, label: '当前页面暂无输入框', placeholder: '', value: '' };
+  };
+
   const defaultRemoteText = (text) => {
     if (typeof document === 'undefined') return false;
     const val = String(text || '');
+    const savedTarget = typeof window !== 'undefined' ? window.__codaTvLastInputEl : null;
     const active = document.activeElement;
     const target = (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA'))
       ? active
-      : document.querySelector('input[type="text"], input[type="search"], textarea');
+      : (savedTarget && document.contains(savedTarget) ? savedTarget : document.querySelector('input[type="text"], input[type="search"], textarea'));
     if (!target) return false;
     const proto = target.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement?.prototype : window.HTMLInputElement?.prototype;
     const setter = proto && Object.getOwnPropertyDescriptor(proto, 'value')?.set;
@@ -91,6 +127,45 @@ export function createTvCompanionHandler({
     if (!st) return false;
     st.searchInExplore?.(String(text || '').trim());
     return true;
+  };
+
+  const defaultRemoteKey = (key) => {
+    if (typeof window === 'undefined') return false;
+    const map = {
+      up: 'DPAD_UP',
+      down: 'DPAD_DOWN',
+      left: 'DPAD_LEFT',
+      right: 'DPAD_RIGHT',
+      select: 'DPAD_CENTER',
+      back: 'BACK',
+      menu: 'MENU',
+      play_pause: 'MEDIA_PLAY_PAUSE',
+      next: 'MEDIA_NEXT',
+      prev: 'MEDIA_PREVIOUS',
+    };
+    const k = String(key || '').toLowerCase();
+    if (k === 'home') {
+      const st = getStore?.()?.getState?.();
+      st?.setTab?.('home');
+      return true;
+    }
+    if (k === 'stage') {
+      window.dispatchEvent(new CustomEvent('coda:tv-toggle-stage'));
+      return true;
+    }
+    if (k === 'folia') {
+      const st = getStore?.()?.getState?.();
+      if (st?.setLyricsVisualMode) {
+        st.setLyricsVisualMode(st.lyricsVisualMode === 'folia' ? 'native' : 'folia');
+        return true;
+      }
+      return false;
+    }
+    const nativeName = map[k];
+    if (nativeName && typeof window.__codaHandleNativeTvKey === 'function') {
+      return Boolean(window.__codaHandleNativeTvKey(nativeName));
+    }
+    return false;
   };
 
   return async function handleCompanionRequest(req = {}) {
@@ -117,7 +192,93 @@ export function createTvCompanionHandler({
           volume: typeof st.volume === 'number' ? st.volume : 0.85,
           queue,
           queueIndex: typeof st.queueIndex === 'number' ? st.queueIndex : -1,
+          lyricsVisualMode: st.lyricsVisualMode || 'native',
+          foliaStageMode: resolveFoliaStageMode(st.foliaStageMode || st.foliaLyricsStyle),
+          foliaBackgroundMode: resolveFoliaBackgroundMode(st.foliaBackgroundMode),
         });
+      }
+
+      if (method === 'GET' && path === '/api/input-context') {
+        const ctx = (getInputContext || defaultGetInputContext)();
+        return jsonResp(200, { ok: true, ...ctx });
+      }
+
+      if (method === 'POST' && path === '/api/remote-key') {
+        const payload = parseJsonBody(req.body);
+        if (!payload || !payload.key) return jsonResp(400, { ok: false, error: '缺少按键指令' });
+        const handled = (onRemoteKey || defaultRemoteKey)(String(payload.key));
+        return jsonResp(200, { ok: true, handled: Boolean(handled), key: String(payload.key) });
+      }
+
+      if (method === 'GET' && path === '/api/folia') {
+        return jsonResp(200, {
+          ok: true,
+          lyricsVisualMode: st.lyricsVisualMode || 'native',
+          stageMode: resolveFoliaStageMode(st.foliaStageMode || st.foliaLyricsStyle),
+          backgroundMode: resolveFoliaBackgroundMode(st.foliaBackgroundMode),
+          stages: FOLIA_STAGE_MODES.map((m) => ({ id: m.id, badge: m.badge, shortName: m.shortName, displayName: m.displayName })),
+          backgrounds: FOLIA_BACKGROUND_MODES.map((b) => ({ id: b.id, shortName: b.shortName, displayName: b.displayName })),
+        });
+      }
+
+      if (method === 'POST' && path === '/api/folia') {
+        const payload = parseJsonBody(req.body);
+        if (!payload) return jsonResp(400, { ok: false, error: '无效的 JSON 请求' });
+        if (payload.visualMode === 'folia' || payload.visualMode === 'native') {
+          st.setLyricsVisualMode?.(payload.visualMode);
+        }
+        if (payload.stageMode) {
+          const next = resolveFoliaStageMode(payload.stageMode);
+          st.setFoliaStageMode?.(next);
+          st.setLyricsVisualMode?.('folia');
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('coda:tv-open-stage', { detail: { mode: 'folia' } }));
+          }
+        }
+        if (payload.backgroundMode) {
+          st.setFoliaBackgroundMode?.(resolveFoliaBackgroundMode(payload.backgroundMode));
+        }
+        return jsonResp(200, {
+          ok: true,
+          lyricsVisualMode: st.lyricsVisualMode || 'folia',
+          stageMode: resolveFoliaStageMode(payload.stageMode || st.foliaStageMode),
+          backgroundMode: resolveFoliaBackgroundMode(payload.backgroundMode || st.foliaBackgroundMode),
+        });
+      }
+
+      if (method === 'GET' && path === '/api/account/cookie') {
+        const accounts = st.accounts && typeof st.accounts === 'object' ? st.accounts : {};
+        const sources = Array.isArray(st.activeSources) ? st.activeSources.filter((s) => s && s.id) : [];
+        const summary = sources.map((src) => ({
+          id: src.id,
+          name: src.name || src.shortName || src.id,
+          loggedIn: Boolean(accounts[src.id]?.credentials || accounts[src.id]?.cookie || accounts[src.id]?.nickname),
+          nickname: accounts[src.id]?.nickname || accounts[src.id]?.user?.nickname || '',
+        }));
+        return jsonResp(200, { ok: true, accounts: summary });
+      }
+
+      if (method === 'POST' && path === '/api/account/cookie') {
+        const payload = parseJsonBody(req.body);
+        const sourceId = String(payload?.sourceId || '').trim();
+        const cookie = String(payload?.cookie || '').trim();
+        if (!sourceId || !cookie) {
+          return jsonResp(400, { ok: false, error: '请选择平台并填写 Cookie' });
+        }
+        if (!api?.saveAccount) {
+          return jsonResp(503, { ok: false, error: '当前环境不支持保存账号凭据' });
+        }
+        const saved = await api.saveAccount(sourceId, {
+          credentials: { cookie },
+          cookie,
+          updatedAt: Date.now(),
+        });
+        if (api.restoreAccount) {
+          try { await api.restoreAccount(sourceId); } catch { /* ignore */ }
+        }
+        await st.reloadFromStorage?.();
+        st.toast?.(`已从手机同步 ${sourceId} 登录凭据`);
+        return jsonResp(200, { ok: true, sourceId, savedCount: Object.keys(saved || {}).length });
       }
 
       if (method === 'POST' && path === '/api/control') {
@@ -232,6 +393,12 @@ export function createTvCompanionHandler({
           lxSources: Array.isArray(lxSources) ? lxSources : [],
           plugins: Array.isArray(pluginRes?.plugins) ? pluginRes.plugins : [],
         });
+      }
+
+      if (method === 'POST' && path === '/api/lx/benchmark') {
+        await api?.benchmarkLXSources?.();
+        await st.refreshPluginsAndLX?.();
+        return jsonResp(200, { ok: true });
       }
 
       if (method === 'POST' && path === '/api/lx/import-text') {

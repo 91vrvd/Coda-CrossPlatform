@@ -13,7 +13,10 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     public static volatile boolean tvModeActive = false;
+    public static volatile boolean tvJsReady = false;
+    public static volatile boolean tvTextInputFocused = false;
     private TvDeviceDetector.Profile deviceProfile;
+    private int lastConsumedDpadKey = -1;
 
     private final class DeviceProfileBridge {
         @JavascriptInterface
@@ -26,6 +29,9 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(CodaNativePlugin.class);
         deviceProfile = TvDeviceDetector.detect(this);
+        tvModeActive = deviceProfile.isTv;
+        tvJsReady = false;
+        tvTextInputFocused = false;
         if (deviceProfile.isTv) {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -49,26 +55,53 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event != null && event.getAction() == KeyEvent.ACTION_DOWN) {
-            String tvKey = mapTvKeyCode(event.getKeyCode());
-            if (tvKey != null) {
-                WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-                boolean isMediaOrMenu = tvKey.startsWith("MEDIA_") || tvKey.startsWith("CHANNEL_") || "MENU".equals(tvKey);
-                boolean isDpad = tvKey.startsWith("DPAD_") || "ENTER".equals(tvKey);
-                boolean isTvNow = (deviceProfile != null && deviceProfile.isTv) || tvModeActive;
-                // Always forward media/menu keys; forward D-Pad/Enter on TV devices or when TV mode is active in JS
-                if (webView != null && (isMediaOrMenu || (isDpad && isTvNow))) {
-                    final String js = "window.__codaHandleNativeTvKey && window.__codaHandleNativeTvKey('" + tvKey + "');";
-                    webView.post(() -> webView.evaluateJavascript(js, null));
-                    if (isMediaOrMenu) {
-                        return true;
-                    }
-                    // For D-Pad/Enter on TV, let our JS spatial engine handle focus cleanly without WebView double-firing
+        if (event == null) return super.dispatchKeyEvent(null);
+        int keyCode = event.getKeyCode();
+        String tvKey = mapTvKeyCode(keyCode);
+        if (tvKey == null) return super.dispatchKeyEvent(event);
+
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        boolean isMediaOrMenu = tvKey.startsWith("MEDIA_") || tvKey.startsWith("CHANNEL_") || "MENU".equals(tvKey);
+        boolean isDpad = tvKey.startsWith("DPAD_") || "ENTER".equals(tvKey);
+        boolean isTvNow = (deviceProfile != null && deviceProfile.isTv) || tvModeActive;
+
+        // Pair ACTION_UP cleanly with any D-Pad key we consumed on ACTION_DOWN
+        if (event.getAction() == KeyEvent.ACTION_UP) {
+            if (isDpad && lastConsumedDpadKey == keyCode) {
+                lastConsumedDpadKey = -1;
+                return true;
+            }
+            if (isMediaOrMenu && webView != null) {
+                return true;
+            }
+            return super.dispatchKeyEvent(event);
+        }
+
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            // Always forward hardware media & TV menu keys
+            if (isMediaOrMenu && webView != null && tvJsReady) {
+                dispatchToWebView(webView, tvKey);
+                return true;
+            }
+            // Only intercept D-Pad/Enter when TV mode is active, JS spatial engine is mounted,
+            // and the user is NOT actively typing inside a focused text input / IME.
+            if (isDpad && isTvNow && tvJsReady && !tvTextInputFocused && webView != null) {
+                // Throttle rapid long-press repeats slightly so TV WebView never lags behind
+                if (event.getRepeatCount() > 0 && (event.getRepeatCount() % 2 == 1) && !"DPAD_LEFT".equals(tvKey) && !"DPAD_RIGHT".equals(tvKey)) {
+                    lastConsumedDpadKey = keyCode;
                     return true;
                 }
+                lastConsumedDpadKey = keyCode;
+                dispatchToWebView(webView, tvKey);
+                return true;
             }
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    private static void dispatchToWebView(WebView webView, String tvKey) {
+        final String js = "window.__codaHandleNativeTvKey && window.__codaHandleNativeTvKey('" + tvKey + "');";
+        webView.post(() -> webView.evaluateJavascript(js, null));
     }
 
     private static String mapTvKeyCode(int keyCode) {
@@ -101,6 +134,10 @@ public class MainActivity extends BridgeActivity {
                 return "MEDIA_NEXT";
             case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
                 return "MEDIA_PREVIOUS";
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+                return "MEDIA_FAST_FORWARD";
+            case KeyEvent.KEYCODE_MEDIA_REWIND:
+                return "MEDIA_REWIND";
             case KeyEvent.KEYCODE_MEDIA_STOP:
                 return "MEDIA_STOP";
             case KeyEvent.KEYCODE_CHANNEL_UP:

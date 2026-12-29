@@ -275,7 +275,9 @@ test('Static guards in codaApp.js and androidBridge.js prevent crash regressions
   assert.ok(bridgeJs.includes("discoverLX: (url) => discoverLXAndroid(url, store.githubToken)"));
   assert.ok(bridgeJs.includes("{ quality: 'lossless', title: '无损 FLAC 16bit' }"));
   assert.ok(bridgeJs.includes('eligible: 0'));
-  assert.ok(bridgeJs.includes('hits: []'));
+  assert.ok(bridgeJs.includes('recognizePCM8k: (pcmArray) => recognizeAudioPCM8kAndroid(pcmArray)'));
+  const recogJs = fs.readFileSync(path.join(ROOT, 'src/platform/androidCore/recognitionAndroid.js'), 'utf8');
+  assert.ok(recogJs.includes('hits: []'));
   for (const alias of ['listTransferHistory', 'saveTransferHistory', 'deleteTransferHistory', 'relinkMissingFiles', 'onScanProgress', 'onFullscreenChange', 'onLyricsOptions', 'onShortcut']) {
     assert.ok(bridgeJs.includes(`${alias}:`), `androidBridge.js missing alias ${alias}`);
   }

@@ -184,6 +184,7 @@ const codaBridge = {
     // Recognition
     recognizePCM8k: (pcmArray, durationSec) => electron_1.ipcRenderer.invoke('recognize:pcm8k', pcmArray, durationSec),
     // Remote announcement, updater & safe external browser open
+    getFoliaStageUrl: () => electron_1.ipcRenderer.invoke('folia:getStageUrl'),
     fetchAnnouncement: () => electron_1.ipcRenderer.invoke('announcement:fetch'),
     checkAppUpdate: () => electron_1.ipcRenderer.invoke('updater:check'),
     openExternal: (url) => electron_1.ipcRenderer.invoke('util:openExternal', url),

@@ -483,6 +483,106 @@ public class CodaNativePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    @PluginMethod
+    public void setTvRuntimeState(PluginCall call) {
+        if (call.hasOption("ready")) {
+            MainActivity.tvJsReady = Boolean.TRUE.equals(call.getBoolean("ready", false));
+        }
+        if (call.hasOption("textInputFocused")) {
+            MainActivity.tvTextInputFocused = Boolean.TRUE.equals(call.getBoolean("textInputFocused", false));
+        }
+        if (call.hasOption("tvModeActive")) {
+            MainActivity.tvModeActive = Boolean.TRUE.equals(call.getBoolean("tvModeActive", false));
+        }
+        JSObject ret = new JSObject();
+        ret.put("ready", MainActivity.tvJsReady);
+        ret.put("textInputFocused", MainActivity.tvTextInputFocused);
+        ret.put("tvModeActive", MainActivity.tvModeActive);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void saveImageBase64(PluginCall call) {
+        String dataUrl = call.getString("dataUrl", "");
+        String rawName = sanitizeFilename(call.getString("filename", "coda-lyric-card.png"));
+        if (rawName.isEmpty()) rawName = "coda-lyric-card.png";
+        if (!rawName.toLowerCase(Locale.US).endsWith(".png")) rawName = rawName + ".png";
+        if (dataUrl == null || dataUrl.isEmpty()) {
+            call.reject("Image data is empty");
+            return;
+        }
+        final String fileName = rawName;
+        ioPool.execute(() -> {
+            try {
+                String cleanB64 = dataUrl.contains(",") ? dataUrl.substring(dataUrl.indexOf(',') + 1) : dataUrl;
+                byte[] bytes = Base64.decode(cleanB64, Base64.DEFAULT);
+                if (bytes == null || bytes.length == 0) {
+                    call.reject("Decoded image is empty");
+                    return;
+                }
+                String savedLocation;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Images.Media.DISPLAY_NAME, fileName);
+                    values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                    values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Coda Studio");
+                    Uri uri = getContext().getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                    if (uri == null) throw new IllegalStateException("Failed to create MediaStore image entry");
+                    try (OutputStream out = getContext().getContentResolver().openOutputStream(uri)) {
+                        if (out == null) throw new IllegalStateException("OutputStream unavailable");
+                        out.write(bytes);
+                        out.flush();
+                    }
+                    savedLocation = uri.toString();
+                } else {
+                    File dir = new File(getContext().getExternalFilesDir(Environment.DIRECTORY_PICTURES), "Coda Studio");
+                    if (!dir.exists()) dir.mkdirs();
+                    File outFile = new File(dir, fileName);
+                    try (OutputStream out = new FileOutputStream(outFile)) {
+                        out.write(bytes);
+                        out.flush();
+                    }
+                    savedLocation = outFile.getAbsolutePath();
+                }
+                JSObject ret = new JSObject();
+                ret.put("ok", true);
+                ret.put("filePath", savedLocation);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("Failed to save image: " + e.getMessage(), e);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void deleteLocalFile(PluginCall call) {
+        String rawPath = call.getString("path", "");
+        if (rawPath == null || rawPath.trim().isEmpty()) {
+            JSObject ret = new JSObject();
+            ret.put("deleted", false);
+            call.resolve(ret);
+            return;
+        }
+        ioPool.execute(() -> {
+            boolean deleted = false;
+            try {
+                if (rawPath.startsWith("content://")) {
+                    int rows = getContext().getContentResolver().delete(Uri.parse(rawPath), null, null);
+                    deleted = rows > 0;
+                } else {
+                    String fpath = rawPath.startsWith("file://") ? Uri.parse(rawPath).getPath() : rawPath;
+                    if (fpath != null) {
+                        File f = new File(fpath);
+                        if (f.exists()) deleted = f.delete();
+                    }
+                }
+            } catch (Exception ignored) {}
+            JSObject ret = new JSObject();
+            ret.put("deleted", deleted);
+            call.resolve(ret);
+        });
+    }
+
     private synchronized TvCompanionServer ensureCompanionServer() {
         if (companionServer == null) {
             companionServer = new TvCompanionServer((requestId, method, path, query, body) -> {

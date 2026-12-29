@@ -1,41 +1,40 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* 10-Foot Android TV Living-Room Styles (scoped strictly to body.platform-tv) */
+/* Apple TV-style 10-Foot Android TV Living-Room Styles (scoped strictly to body.platform-tv) */
 
 body.platform-tv {
   font-size: 16px;
-  --tv-topbar-h: 56px;
-  --tv-overscan-x: 24px;
-  --tv-overscan-y: 14px;
+  --tv-rail-w: 212px;
   overscroll-behavior: none;
   user-select: none;
 }
 
-/* Hide window controls & mobile tabbar in TV mode */
+/* Hide window controls, desktop sidebar & mobile tabbar in TV mode */
 body.platform-tv .titlebar-window-controls,
 body.platform-tv .win-controls,
+body.platform-tv .mac-window,
+body.platform-tv .sidebar,
 body.platform-tv .coda-mobile-tabbar {
   display: none !important;
 }
 
-/* TV safe overscan layout offset for the top quick bar */
-body.platform-tv #root {
-  padding-top: var(--tv-topbar-h);
-}
-
-body.platform-tv .sidebar {
-  width: 244px !important;
-  min-width: 244px !important;
-  padding-left: 16px !important;
-  padding-right: 14px !important;
+body.platform-tv .app-shell {
+  padding-left: var(--tv-rail-w) !important;
 }
 
 body.platform-tv .main-content {
-  padding: 18px 28px 110px !important;
+  padding: 20px 30px 116px !important;
 }
 
-body.platform-tv .player-bar {
-  height: 86px !important;
-  padding: 10px 28px !important;
+/* Real `.floating-player` offset to align cleanly beside the TV rail */
+body.platform-tv .floating-player {
+  left: calc(var(--tv-rail-w) + 28px) !important;
+  right: 28px !important;
+  bottom: 18px !important;
+  width: auto !important;
+  max-width: none !important;
+  transform: none !important;
+  height: 82px !important;
+  border-radius: 22px !important;
 }
 
 body.platform-tv .card-grid {
@@ -44,23 +43,161 @@ body.platform-tv .card-grid {
 }
 
 body.platform-tv .track-row,
-body.platform-tv .sidebar-item,
-body.platform-tv .nav-item {
-  min-height: 48px !important;
+body.platform-tv .nav-item,
+body.platform-tv .action-sheet-row,
+body.platform-tv .coda-settings-nav-item {
+  min-height: 50px !important;
   font-size: 15.5px !important;
 }
 
-/* Reduce costly heavy backdrop blurs on modest TV GPUs for smooth 60fps D-Pad scrolling */
+body.platform-tv .coda-settings-layout {
+  grid-template-columns: 248px minmax(0, 1fr) !important;
+}
+
+/* Left Apple TV Frosted Navigation Rail */
+.coda-tv-rail {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--tv-rail-w, 212px);
+  z-index: 8800;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px 14px 18px;
+  background: rgba(14, 15, 22, 0.94);
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  color: #f5f5f7;
+}
+
+.coda-tv-rail-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px 10px;
+}
+
+.coda-tv-rail-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fa243c;
+  box-shadow: 0 0 14px rgba(250, 36, 60, 0.75);
+  flex-shrink: 0;
+}
+
+.coda-tv-rail-name {
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.coda-tv-rail-sub {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.coda-tv-rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.coda-tv-rail-btn {
+  width: 100%;
+  min-height: 50px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 15.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.coda-tv-rail-btn.active {
+  background: rgba(250, 36, 60, 0.22);
+  border-color: rgba(250, 36, 60, 0.45);
+  color: #ffffff;
+}
+
+.coda-tv-rail-now {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.coda-tv-rail-now img,
+.coda-tv-rail-now-ph {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.12);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.coda-tv-rail-now-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.coda-tv-rail-now-meta .t {
+  font-size: 13.5px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coda-tv-rail-now-meta .a {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.62);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coda-tv-rail-exit {
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.66);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Reduce costly heavy blurs on modest TV GPUs for crisp 60fps D-Pad scrolling */
 body.platform-tv .coda-announcement-backdrop,
-body.platform-tv .sidebar {
+body.platform-tv .coda-tv-rail {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
 
-/* Subtle inset ring on the focused element (paired with unclipped floating TvFocusBeacon) */
+/* High-contrast focus ring paired with unclipped floating Focus Beacon */
 body.platform-tv .coda-tv-focused,
 body.platform-tv :focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.92) !important;
+  outline: 2px solid rgba(255, 255, 255, 0.94) !important;
   outline-offset: -2px !important;
   box-shadow: inset 0 0 0 2px rgba(56, 242, 255, 0.85), 0 10px 26px rgba(0, 0, 0, 0.45) !important;
   border-radius: 12px;
@@ -69,7 +206,15 @@ body.platform-tv :focus-visible {
   transition: transform 0.14s ease, box-shadow 0.14s ease;
 }
 
-/* Unclipped floating high-contrast electric cyan / luminous white Focus Beacon */
+body.platform-tv button.coda-tv-focused,
+body.platform-tv .media-card.coda-tv-focused,
+body.platform-tv .hero-card.coda-tv-focused,
+body.platform-tv .coda-tv-setup-option.coda-tv-focused,
+body.platform-tv .folia-mode-card.coda-tv-focused {
+  transform: scale(1.03);
+}
+
+/* Unclipped floating electric cyan / white Focus Beacon */
 .coda-tv-beacon {
   position: fixed;
   top: 0;
@@ -82,7 +227,7 @@ body.platform-tv :focus-visible {
     0 0 0 2px rgba(255, 255, 255, 0.92),
     0 0 18px rgba(56, 242, 255, 0.65),
     0 0 34px rgba(56, 242, 255, 0.35);
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), width 0.16s cubic-bezier(0.22, 1, 0.36, 1), height 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.12s ease;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), width 0.16s cubic-bezier(0.22, 1, 0.36, 1), height 0.16s cubic-bezier(0.22, 1, 0.36, 1);
   animation: codaTvBeaconPulse 1.8s ease-in-out infinite;
   will-change: transform, width, height;
 }
@@ -102,12 +247,21 @@ body.platform-tv :focus-visible {
 .coda-tv-beacon-corner.br { bottom: -4px; right: -4px; border-bottom-width: 4px; border-right-width: 4px; border-bottom-right-radius: 6px; }
 
 @keyframes codaTvBeaconPulse {
-  0%, 100% {
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.92), 0 0 16px rgba(56, 242, 255, 0.58), 0 0 28px rgba(56, 242, 255, 0.28);
-  }
-  50% {
-    box-shadow: 0 0 0 2px #ffffff, 0 0 24px rgba(56, 242, 255, 0.9), 0 0 42px rgba(56, 242, 255, 0.45);
-  }
+  0%, 100% { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.92), 0 0 16px rgba(56, 242, 255, 0.58), 0 0 28px rgba(56, 242, 255, 0.28); }
+  50% { box-shadow: 0 0 0 2px #ffffff, 0 0 24px rgba(56, 242, 255, 0.9), 0 0 42px rgba(56, 242, 255, 0.45); }
+}
+
+.coda-tv-chip {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f5f5f7;
+  font-size: 13.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
 }
 
 .coda-tv-qr-panel {
@@ -149,76 +303,6 @@ body.platform-tv :focus-visible {
   color: #38f2ff;
   word-break: break-all;
   margin: 8px 0 12px;
-}
-
-body.platform-tv button.coda-tv-focused,
-body.platform-tv .music-card.coda-tv-focused,
-body.platform-tv .card.coda-tv-focused,
-body.platform-tv .coda-tv-setup-option.coda-tv-focused {
-  transform: scale(1.03);
-}
-
-/* ---- Persistent TV Top Quick Bar ---- */
-.coda-tv-topbar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--tv-topbar-h, 56px);
-  z-index: 8800;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 0 28px;
-  background: rgba(14, 15, 22, 0.96);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  color: #f5f5f7;
-}
-
-.coda-tv-brand-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: rgba(250, 36, 60, 0.18);
-  border: 1px solid rgba(250, 36, 60, 0.35);
-  color: #ffd7dc;
-  font-size: 14px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.coda-tv-topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  overflow-x: auto;
-}
-
-.coda-tv-chip {
-  height: 38px;
-  padding: 0 16px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.08);
-  color: #f5f5f7;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.coda-tv-chip.primary {
-  background: #fa243c;
-  border-color: #fa243c;
-  color: #ffffff;
-}
-
-.coda-tv-chip.subtle {
-  background: transparent;
-  color: rgba(255, 255, 255, 0.72);
 }
 
 /* ---- 10-Foot Living-Room Fullscreen Lyrics Stage ---- */
@@ -297,16 +381,11 @@ body.platform-tv .coda-tv-setup-option.coda-tv-focused {
   color: rgba(255, 255, 255, 0.4);
 }
 
-.coda-tv-meta {
-  max-width: 100%;
-}
-
 .coda-tv-title {
   margin: 0 0 6px;
   font-size: clamp(24px, 2.8vw, 36px);
   font-weight: 800;
   line-height: 1.2;
-  letter-spacing: -0.01em;
 }
 
 .coda-tv-artist {
@@ -412,13 +491,9 @@ body.platform-tv .coda-tv-setup-option.coda-tv-focused {
   background: transparent;
   color: rgba(255, 255, 255, 0.42);
   cursor: pointer;
-  transition: color 0.2s ease, transform 0.2s ease;
 }
 
-.coda-tv-lyric-line.past {
-  color: rgba(255, 255, 255, 0.36);
-}
-
+.coda-tv-lyric-line.past { color: rgba(255, 255, 255, 0.36); }
 .coda-tv-lyric-line.active {
   color: #ffffff;
   background: rgba(255, 255, 255, 0.08);
@@ -426,30 +501,13 @@ body.platform-tv .coda-tv-setup-option.coda-tv-focused {
   transform-origin: left center;
 }
 
-.coda-tv-lyric-main {
-  font-size: clamp(22px, 2.2vw, 32px);
-  font-weight: 700;
-  line-height: 1.38;
-}
+.coda-tv-lyric-main { font-size: clamp(22px, 2.2vw, 32px); font-weight: 700; line-height: 1.38; }
+.coda-tv-lyric-sub { margin-top: 4px; font-size: clamp(15px, 1.35vw, 20px); color: rgba(255, 255, 255, 0.68); }
+.coda-tv-remote-hints { position: relative; z-index: 2; text-align: center; font-size: 14px; color: rgba(255, 255, 255, 0.6); padding-top: 12px; }
 
-.coda-tv-lyric-sub {
-  margin-top: 4px;
-  font-size: clamp(15px, 1.35vw, 20px);
-  color: rgba(255, 255, 255, 0.68);
-  line-height: 1.4;
-}
-
-.coda-tv-remote-hints {
-  position: relative;
-  z-index: 2;
-  text-align: center;
-  font-size: 14px;
-  color: rgba(255, 255, 255, 0.6);
-  padding-top: 12px;
-}
-
-/* ---- Phone-to-TV Zero-Typing Quick Setup Modal ---- */
-.coda-tv-setup-backdrop {
+/* ---- Modals: Phone Setup & myMusic-inspired Input QR Panel ---- */
+.coda-tv-setup-backdrop,
+.coda-tv-input-backdrop {
   position: fixed;
   inset: 0;
   z-index: 9700;
@@ -470,59 +528,23 @@ body.platform-tv .coda-tv-setup-option.coda-tv-focused {
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
 }
 
-.coda-tv-setup-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 24px;
-}
-
-.coda-tv-setup-head h2 {
-  margin: 0 0 8px;
-  font-size: 26px;
-  font-weight: 800;
-}
-
-.coda-tv-setup-head p {
-  margin: 0;
-  font-size: 16px;
-  color: rgba(255, 255, 255, 0.72);
-  line-height: 1.5;
-}
-
-.coda-tv-setup-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
-}
-
+.coda-tv-setup-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+.coda-tv-setup-head h2 { margin: 0 0 8px; font-size: 25px; font-weight: 800; }
+.coda-tv-setup-head p { margin: 0; font-size: 15.5px; color: rgba(255, 255, 255, 0.72); line-height: 1.5; }
+.coda-tv-setup-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .coda-tv-setup-option {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   text-align: left;
   gap: 10px;
-  padding: 22px;
+  padding: 20px;
   border-radius: 18px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.06);
   color: #ffffff;
   cursor: pointer;
 }
-
-.coda-tv-setup-icon {
-  font-size: 32px;
-}
-
-.coda-tv-setup-title {
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-.coda-tv-setup-desc {
-  font-size: 14.5px;
-  color: rgba(255, 255, 255, 0.72);
-  line-height: 1.55;
-}
+.coda-tv-setup-icon { font-size: 30px; }
+.coda-tv-setup-title { font-size: 17.5px; font-weight: 700; line-height: 1.3; }
+.coda-tv-setup-desc { font-size: 14px; color: rgba(255, 255, 255, 0.72); line-height: 1.5; }

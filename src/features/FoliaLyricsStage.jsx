@@ -1,407 +1,824 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Folia Dynamic Lyrics Stage with 4 visual presets (aurora / spotlight / editorial / zen),
-// critically-damped spring scrolling, manual-browse pause, audio-reactive pulse, and 450ms word afterglow.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+// Authentic 19-mode + 6-background Folia Dynamic Lyrics Stage powered by Mac/iOS offline FoliaStageBundle.
+// Mirrors Swift FoliaSeamlessStageView & FoliaStageWebView 1:1 across Windows, Android Phone, and Android TV.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  FOLIA_BACKGROUND_MODES,
+  FOLIA_STAGE_MODES,
+  FOLIA_STYLES,
+  buildFoliaLines,
+  computeFoliaThermalBudget,
+  extractSixBandSpectrum,
+  foliaModeFromDigitKey,
+  getFoliaBackgroundMeta,
+  getFoliaStageMeta,
+  nextFoliaStageMode,
+  resolveFoliaBackgroundMode,
+  resolveFoliaStageMode,
+} from './foliaRegistry.js';
 
-export const FOLIA_STYLES = [
-  { id: 'aurora', label: '极光流体', desc: '封面取色极光网格 + 低频律动' },
-  { id: 'spotlight', label: '舞台光束', desc: '剧场光束微尘 + 弹性聚焦' },
-  { id: 'editorial', label: '黑胶杂志', desc: '左对齐动态排版 + 景深视差' },
-  { id: 'zen', label: '纯粹沉浸', desc: '克制磨砂玻璃 + 高对比焦点行' },
-];
+export { FOLIA_STYLES, FOLIA_STAGE_MODES, FOLIA_BACKGROUND_MODES };
 
-const AFTERGLOW_MS = 450;
-const MANUAL_PAUSE_MS = 3500;
-
-function computeActiveIndices(lines, nowMs) {
-  const out = [];
-  if (!Array.isArray(lines) || !lines.length) return out;
-  for (let i = 0; i < lines.length; i += 1) {
-    const ln = lines[i];
-    const start = Number(ln?.startMs) || 0;
-    const end = Number(ln?.endMs) > start
-      ? Number(ln.endMs)
-      : (i + 1 < lines.length ? Number(lines[i + 1]?.startMs) || start + 4000 : start + 6000);
-    if (nowMs >= start - 60 && nowMs <= end + 80) {
-      out.push(i);
-    }
-  }
-  if (!out.length) {
-    let last = -1;
-    for (let i = 0; i < lines.length; i += 1) {
-      if ((Number(lines[i]?.startMs) || 0) <= nowMs) last = i;
-      else break;
-    }
-    if (last >= 0) out.push(last);
-  }
-  return out;
+function formatClock(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, '0')}`;
 }
 
-const MOTES = Array.from({ length: 14 }, (_, i) => ({
-  id: i,
-  left: `${(i * 7.3 + 5) % 94}%`,
-  top: `${(i * 19.7 + 12) % 86}%`,
-  dur: `${6.5 + (i % 5) * 1.4}s`,
-  delay: `${-(i * 0.9)}s`,
-}));
+async function resolveCoverForStage(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  if (/^(data:|blob:|coda-folia:)/i.test(rawUrl)) return rawUrl;
+  if (/^https?:\/\//i.test(rawUrl) && window.codaAPI?.proxyImageUrl) {
+    try {
+      const proxied = await window.codaAPI.proxyImageUrl(rawUrl);
+      if (proxied) return proxied;
+    } catch { /* fall back to rawUrl */ }
+  }
+  return rawUrl;
+}
 
 export default function FoliaLyricsStage({
+  variant = 'embedded',
   lyrics,
   track,
   trackKey,
   coverPalette,
-  isPlaying,
+  isPlaying = false,
+  duration = 0,
+  currentTime = 0,
+  playbackRate = 1,
   lyricOffsetMs = 0,
   showTranslation = true,
   showRomaji = false,
   powerSaveMode = false,
-  styleVariant = 'aurora',
-  enhancedLyricGlow = true,
+  isTv = false,
+  isMobile = false,
+  stageMode = 'diorama',
+  backgroundMode = 'latent',
+  styleVariant,
+  immersiveAutoHideSec = 4,
+  customFontUrl = null,
   customFontFamily = '',
+  isLiked = false,
+  currentChorus = null,
+  isVisible = true,
+  onStageModeChange,
+  onBackgroundModeChange,
   onSeek,
+  onTogglePlay,
+  onPrev,
+  onNext,
+  onToggleLike,
+  onJumpChorus,
+  onOpenShare,
+  onOpenDrivingMode,
+  onOpenAudioStudio,
+  onClose,
+  onSwitchClassic,
+  onToast,
   getAudioElement,
   getFrequencyData,
 }) {
-  const safeStyle = FOLIA_STYLES.some((s) => s.id === styleVariant) ? styleVariant : 'aurora';
-  const scrollRef = useRef(null);
-  const lineRefs = useRef([]);
-  const wordRefs = useRef(new Map());
-  const glowRef = useRef(new WeakMap());
-  const ambientPulseRef = useRef(null);
+  const resolvedMode = resolveFoliaStageMode(stageMode || styleVariant || 'diorama');
+  const resolvedBg = resolveFoliaBackgroundMode(backgroundMode || 'latent');
+  const modeMeta = getFoliaStageMeta(resolvedMode);
+  const bgMeta = getFoliaBackgroundMeta(resolvedBg);
 
-  const [activeLines, setActiveLines] = useState([]);
-  const [afterglowLines, setAfterglowLines] = useState([]);
-  const [manualPaused, setManualPaused] = useState(false);
+  const iframeRef = useRef(null);
+  const readyRef = useRef(false);
+  const lastContentSigRef = useRef('');
+  const lastModeRef = useRef(resolvedMode);
+  const lastBgRef = useRef(resolvedBg);
+  const crashDatesRef = useRef([]);
+  const followUpTimersRef = useRef([]);
+  const hudTimerRef = useRef(null);
+  const isDraggingRef = useRef(false);
 
-  const activeRef = useRef([]);
-  const afterglowExpiryRef = useRef(new Map());
-  const cachedFontSizeRef = useRef(26);
-  const manualPauseUntilRef = useRef(0);
-  const springRef = useRef({ pos: 0, vel: 0, target: 0 });
-  const lastFrameRef = useRef(0);
+  const [stageUrl, setStageUrl] = useState('./folia-stage/coda-stage.html?obs=1&splash=0');
+  const [stageReady, setStageReady] = useState(false);
+  const [fallbackError, setFallbackError] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerTab, setPickerTab] = useState('stages');
+  const [isImmersive, setIsImmersive] = useState(false);
+  const [hudVisible, setHudVisible] = useState(true);
+  const [liveTime, setLiveTime] = useState(Number(currentTime) || 0);
+  const [isDraggingProgress, setIsDraggingProgress] = useState(false);
+  const [resolvedCoverUrl, setResolvedCoverUrl] = useState(null);
+  const [reducedMotion, setReducedMotion] = useState(() => (
+    typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  ));
 
-  const latestPropsRef = useRef({});
-  latestPropsRef.current = { lyrics, lyricOffsetMs, isPlaying, powerSaveMode, enhancedLyricGlow, safeStyle };
+  const latestRef = useRef({});
+  latestRef.current = {
+    track,
+    lyrics,
+    duration,
+    playbackRate,
+    isPlaying,
+    lyricOffsetMs,
+    showTranslation,
+    showRomaji,
+    powerSaveMode,
+    reducedMotion,
+    isVisible,
+    isTv,
+    isMobile,
+    resolvedMode,
+    resolvedBg,
+    customFontUrl,
+    customFontFamily,
+    onSeek,
+    onOpenShare,
+    onToast,
+    onStageModeChange,
+    onSwitchClassic,
+    getAudioElement,
+    getFrequencyData,
+  };
 
-  const lines = useMemo(() => (Array.isArray(lyrics?.lines) ? lyrics.lines : []), [lyrics]);
+  const staticMode = Boolean(powerSaveMode || reducedMotion);
+  const seamless = variant === 'seamless';
+  const effectiveAutoHideMs = Math.max(2, Math.min(15, Number(immersiveAutoHideSec) || (isTv ? 6 : 4))) * 1000;
 
-  // Cache font size outside rAF loop to avoid forced layout/style thrashing
+  // Listen to OS reduced-motion preference changes
   useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return undefined;
-    const measure = () => {
-      const sample = el.querySelector('.folia-main');
-      const sz = sample ? parseFloat(window.getComputedStyle(sample).fontSize) : 26;
-      cachedFontSizeRef.current = Number.isFinite(sz) && sz > 10 ? sz : 26;
-    };
-    measure();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    ro?.observe(el);
-    return () => ro?.disconnect();
-  }, [customFontFamily, safeStyle, lines.length]);
-
-  // Reset per track
-  useEffect(() => {
-    activeRef.current = [];
-    afterglowExpiryRef.current.clear();
-    wordRefs.current.clear();
-    setActiveLines([]);
-    setAfterglowLines([]);
-    springRef.current = { pos: 0, vel: 0, target: 0 };
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
-  }, [trackKey]);
-
-  // Track manual scroll / touch browsing so auto-scroll politely pauses for 3.5s
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return undefined;
-    let timer = null;
-    const onUserBrowse = () => {
-      manualPauseUntilRef.current = performance.now() + MANUAL_PAUSE_MS;
-      springRef.current.pos = el.scrollTop;
-      springRef.current.vel = 0;
-      setManualPaused(true);
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (performance.now() >= manualPauseUntilRef.current - 20) {
-          setManualPaused(false);
-        }
-      }, MANUAL_PAUSE_MS + 40);
-    };
-    el.addEventListener('wheel', onUserBrowse, { passive: true });
-    el.addEventListener('touchmove', onUserBrowse, { passive: true });
-    return () => {
-      if (timer) clearTimeout(timer);
-      el.removeEventListener('wheel', onUserBrowse);
-      el.removeEventListener('touchmove', onUserBrowse);
-    };
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setReducedMotion(Boolean(mq.matches));
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
   }, []);
 
-  // Recompute target scroll offset whenever active lyric line changes
-  const leadActiveIdx = activeLines.length > 0 ? activeLines[activeLines.length - 1] : -1;
+  // Resolve optimal offline bundle URL (coda-folia:// in packaged Electron, relative path in Capacitor/Vite)
   useEffect(() => {
-    const container = scrollRef.current;
-    const targetEl = leadActiveIdx >= 0 ? lineRefs.current[leadActiveIdx] : null;
-    if (!container || !targetEl) return;
-    const nextTarget = Math.max(0, targetEl.offsetTop - container.clientHeight * 0.42 + targetEl.clientHeight * 0.5);
-    springRef.current.target = nextTarget;
-  }, [leadActiveIdx, lines]);
+    let active = true;
+    const getUrl = window.codaAPI?.getFoliaStageUrl;
+    if (typeof getUrl === 'function') {
+      getUrl()
+        .then((u) => {
+          if (active && u && typeof u === 'string') setStageUrl(u);
+        })
+        .catch(() => {});
+    }
+    return () => { active = false; };
+  }, []);
 
-  // Main silky rAF loop: audio clock sync + critically-damped spring scroll + word karaoke + bass pulse
+  // Resolve CORS-friendly artwork URL for WebGL/PixiJS/Three.js textures
   useEffect(() => {
-    const reducedMotion = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-    const freqBuf = new Uint8Array(64);
-    let rafId = 0;
-    let smoothMs = 0;
-    lastFrameRef.current = performance.now();
+    let active = true;
+    resolveCoverForStage(track?.coverUrl || null).then((u) => {
+      if (active) setResolvedCoverUrl(u);
+    });
+    return () => { active = false; };
+  }, [track?.id, track?.source, track?.coverUrl]);
 
-    const tick = (now) => {
-      rafId = requestAnimationFrame(tick);
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameRef.current) / 1000));
-      lastFrameRef.current = now;
+  const postToStage = useCallback((cmd, data) => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    try {
+      win.postMessage({ __codaFoliaHost: true, cmd, data }, '*');
+    } catch { /* ignore detached iframe */ }
+  }, []);
 
-      const { lyrics: curLyrics, lyricOffsetMs: offsetMs, powerSaveMode: saveMode, enhancedLyricGlow: glowOn, safeStyle: variant } = latestPropsRef.current;
-      const calm = saveMode || reducedMotion;
-      const curLines = Array.isArray(curLyrics?.lines) ? curLyrics.lines : [];
+  const clearFollowUpPulses = useCallback(() => {
+    for (const id of followUpTimersRef.current) clearTimeout(id);
+    followUpTimersRef.current = [];
+  }, []);
 
-      const audioEl = getAudioElement?.();
-      const rawMs = ((audioEl && Number.isFinite(audioEl.currentTime) ? audioEl.currentTime : 0) * 1000) + offsetMs;
-      if (audioEl && !audioEl.paused && rawMs < smoothMs && smoothMs - rawMs < 80) {
-        // anti-jitter guard
-      } else {
-        smoothMs = rawMs;
-      }
+  const pushClockSample = useCallback((freqBuf) => {
+    if (!readyRef.current) return;
+    const cur = latestRef.current;
+    const audioEl = cur.getAudioElement?.();
+    const rawTime = audioEl && Number.isFinite(audioEl.currentTime)
+      ? audioEl.currentTime
+      : (Number(currentTime) || 0);
+    const syncedTime = Math.max(0, rawTime + (Number(cur.lyricOffsetMs) || 0) / 1000);
+    const dur = Math.max(0, Number(cur.duration) || (audioEl && Number.isFinite(audioEl.duration) ? audioEl.duration : 0));
+    const rate = Math.max(0.25, Number(cur.playbackRate) || 1);
+    const activePlay = Boolean(cur.isPlaying && cur.isVisible && !cur.powerSaveMode && !cur.reducedMotion);
+    const skipSpectrum = !activePlay || cur.resolvedMode === 'still' || cur.isTv || cur.powerSaveMode;
+    const bands = skipSpectrum
+      ? [0, 0, 0, 0, 0, 0]
+      : extractSixBandSpectrum(cur.getFrequencyData, freqBuf);
 
-      // Critically-damped spring scroll (paused while user manually browses)
-      const container = scrollRef.current;
-      if (container && now >= manualPauseUntilRef.current) {
-        const sp = springRef.current;
-        const delta = sp.target - sp.pos;
-        if (Math.abs(delta) > 0.35 || Math.abs(sp.vel) > 1.2) {
-          if (calm) {
-            sp.pos = sp.target;
-            sp.vel = 0;
-          } else {
-            const omega = 8.4;
-            const acc = omega * omega * delta - 2 * omega * sp.vel;
-            sp.vel += acc * dt;
-            sp.pos += sp.vel * dt;
-          }
-          container.scrollTop = Math.max(0, sp.pos);
+    postToStage('syncClock', {
+      time: syncedTime,
+      playing: activePlay,
+      rate,
+      duration: dur,
+      bands,
+    });
+    if (!isDraggingRef.current && seamless) {
+      setLiveTime(rawTime);
+    }
+  }, [currentTime, postToStage, seamless]);
+
+  const scheduleFollowUpPulses = useCallback(() => {
+    clearFollowUpPulses();
+    const buf = new Uint8Array(64);
+    for (const delay of [180, 500, 1000]) {
+      const tid = setTimeout(() => pushClockSample(buf), delay);
+      followUpTimersRef.current.push(tid);
+    }
+  }, [clearFollowUpPulses, pushClockSample]);
+
+  const foliaLines = useMemo(
+    () => buildFoliaLines(lyrics, Number(duration) || (Number(track?.durationMs) || 0) / 1000),
+    [lyrics, duration, track?.durationMs]
+  );
+
+  const buildStatePayload = useCallback(() => {
+    const audioEl = latestRef.current.getAudioElement?.();
+    const rawTime = audioEl && Number.isFinite(audioEl.currentTime) ? audioEl.currentTime : (Number(currentTime) || 0);
+    const liveSec = Math.max(0, rawTime + (Number(lyricOffsetMs) || 0) / 1000);
+    const dur = Number(duration) > 0 ? Number(duration) : (Number(track?.durationMs) || 0) / 1000;
+    const budget = computeFoliaThermalBudget({
+      isMobile,
+      isTv,
+      powerSaveMode,
+      width: typeof window !== 'undefined' ? window.innerWidth : 1280,
+      height: typeof window !== 'undefined' ? window.innerHeight : 720,
+    });
+    const effLowPower = Boolean(powerSaveMode || budget.forceLowPowerShader);
+    const paletteColors = [
+      coverPalette?.primary || '#fa243c',
+      coverPalette?.secondary || '#3b82f6',
+    ];
+    return {
+      mode: resolvedMode,
+      backgroundMode: resolvedBg,
+      track: track ? {
+        id: String(track.id ?? ''),
+        title: String(track.title || '未知歌曲'),
+        artist: String(track.artists || ''),
+        album: track.album ? String(track.album) : null,
+        duration: dur,
+        coverUrl: resolvedCoverUrl,
+        seed: `${track.id ?? ''}-${track.title || ''}`,
+      } : null,
+      lines: foliaLines,
+      paletteColors,
+      showTranslation: Boolean(showTranslation),
+      showRomaji: Boolean(showRomaji),
+      customFontUrl: customFontUrl || null,
+      customFontFamily: customFontUrl ? (customFontFamily || 'CodaCustomLyricFont') : null,
+      staticMode,
+      lowPower: effLowPower,
+      isDaylight: false,
+      playing: Boolean(isPlaying && isVisible && !staticMode),
+      time: liveSec,
+      rate: Math.max(0.25, Number(playbackRate) || 1),
+      duration: dur,
+    };
+  }, [
+    coverPalette?.primary,
+    coverPalette?.secondary,
+    currentTime,
+    customFontFamily,
+    customFontUrl,
+    duration,
+    foliaLines,
+    isMobile,
+    isPlaying,
+    isTv,
+    isVisible,
+    lyricOffsetMs,
+    playbackRate,
+    powerSaveMode,
+    resolvedBg,
+    resolvedCoverUrl,
+    resolvedMode,
+    showRomaji,
+    showTranslation,
+    staticMode,
+    track,
+  ]);
+
+  const applyBudget = useCallback(() => {
+    const budget = computeFoliaThermalBudget({
+      isMobile,
+      isTv,
+      powerSaveMode,
+      width: typeof window !== 'undefined' ? window.innerWidth : 1280,
+      height: typeof window !== 'undefined' ? window.innerHeight : 720,
+    });
+    postToStage('setBudget', { maxDPR: budget.maxDPR });
+  }, [isMobile, isTv, postToStage, powerSaveMode]);
+
+  const bumpHud = useCallback(() => {
+    setHudVisible(true);
+    if (hudTimerRef.current) clearTimeout(hudTimerRef.current);
+    if (isImmersive && !isDraggingRef.current && !pickerOpen) {
+      hudTimerRef.current = setTimeout(() => {
+        setHudVisible(false);
+      }, effectiveAutoHideMs);
+    }
+  }, [effectiveAutoHideMs, isImmersive, pickerOpen]);
+
+  // Listen to messages from FoliaStageBundle iframe
+  useEffect(() => {
+    const onMessage = (ev) => {
+      if (!iframeRef.current || ev.source !== iframeRef.current.contentWindow) return;
+      const msg = ev.data;
+      if (!msg || msg.__codaFoliaStage !== true || !msg.payload) return;
+      const { type, time, lineIndex, message } = msg.payload;
+      if (type === 'ready') {
+        readyRef.current = true;
+        setStageReady(true);
+        setFallbackError('');
+        applyBudget();
+        postToStage('setState', buildStatePayload());
+        postToStage('setMode', latestRef.current.resolvedMode);
+        postToStage('setBackgroundMode', latestRef.current.resolvedBg);
+        lastModeRef.current = latestRef.current.resolvedMode;
+        lastBgRef.current = latestRef.current.resolvedBg;
+        scheduleFollowUpPulses();
+      } else if (type === 'requestSync') {
+        pushClockSample(new Uint8Array(64));
+      } else if (type === 'seek' && Number.isFinite(Number(time)) && Number(time) >= 0) {
+        const offsetSec = (Number(latestRef.current.lyricOffsetMs) || 0) / 1000;
+        latestRef.current.onSeek?.(Math.max(0, Number(time) - offsetSec));
+      } else if (type === 'longPressLine') {
+        latestRef.current.onOpenShare?.(Number.isFinite(Number(lineIndex)) ? Number(lineIndex) : -1);
+      } else if (type === 'tapStage') {
+        if (isImmersive) {
+          setHudVisible((prev) => {
+            const next = !prev;
+            if (next) {
+              if (hudTimerRef.current) clearTimeout(hudTimerRef.current);
+              hudTimerRef.current = setTimeout(() => setHudVisible(false), effectiveAutoHideMs);
+            }
+            return next;
+          });
         }
-      }
-
-      // Audio-reactive low-frequency bass pulse for aurora / spotlight stages
-      if (ambientPulseRef.current) {
-        if (!calm && (variant === 'aurora' || variant === 'spotlight') && typeof getFrequencyData === 'function' && getFrequencyData(freqBuf)) {
-          let bass = 0;
-          for (let i = 0; i < 8; i += 1) bass += freqBuf[i] || 0;
-          const norm = bass / (8 * 255);
-          const scale = (1 + norm * 0.085).toFixed(3);
-          const opacity = (0.46 + norm * 0.28).toFixed(3);
-          ambientPulseRef.current.style.transform = `translate3d(0,0,0) scale(${scale})`;
-          ambientPulseRef.current.style.opacity = opacity;
-        } else {
-          ambientPulseRef.current.style.transform = 'translate3d(0,0,0) scale(1)';
-          ambientPulseRef.current.style.opacity = calm ? '0.24' : '0.46';
-        }
-      }
-
-      if (!curLines.length) return;
-
-      const nextActive = computeActiveIndices(curLines, smoothMs);
-      const prevActive = activeRef.current;
-      const changed = nextActive.length !== prevActive.length || nextActive.some((idx, i) => idx !== prevActive[i]);
-      if (changed) {
-        const nextSet = new Set(nextActive);
-        for (const oldIdx of prevActive) {
-          if (!nextSet.has(oldIdx)) {
-            afterglowExpiryRef.current.set(oldIdx, now + AFTERGLOW_MS);
-          }
-        }
-        activeRef.current = nextActive;
-        setActiveLines(nextActive);
-      }
-
-      // Prune expired afterglow windows cleanly
-      let glowChanged = changed;
-      const keptGlow = [];
-      for (const [idx, exp] of afterglowExpiryRef.current.entries()) {
-        if (exp > now && !nextActive.includes(idx)) {
-          keptGlow.push(idx);
-        } else {
-          afterglowExpiryRef.current.delete(idx);
-          glowChanged = true;
-        }
-      }
-      if (glowChanged) {
-        setAfterglowLines(keptGlow);
-      }
-
-      // Update karaoke word spans with GPU-friendly text-shadow glow + elastic lift
-      const renderLines = [...nextActive, ...keptGlow];
-      const baseGlowPx = Math.min(20, Math.max(8, Math.round(cachedFontSizeRef.current * 0.48)));
-      for (const lineIdx of renderLines) {
-        const words = curLines[lineIdx]?.words;
-        const spans = wordRefs.current.get(lineIdx);
-        if (!Array.isArray(words) || !words.length || !spans) continue;
-        for (let w = 0; w < words.length; w += 1) {
-          const span = spans[w];
-          if (!span) continue;
-          const wd = words[w];
-          const dur = Math.max(40, Number(wd.durationMs) || 260);
-          const rawP = (smoothMs - (Number(wd.startMs) || 0)) / dur;
-          const p = rawP <= 0 ? 0 : rawP >= 1 ? 1 : rawP;
-          const sinceEnd = smoothMs - ((Number(wd.startMs) || 0) + dur);
-          const tail = glowOn && !calm && sinceEnd >= 0 && sinceEnd < AFTERGLOW_MS
-            ? Math.max(0, 1 - sinceEnd / AFTERGLOW_MS)
-            : 0;
-          const key = `${calm ? 0 : glowOn ? 2 : 1}:${p.toFixed(3)}:${tail.toFixed(2)}`;
-          if (glowRef.current.get(span) === key) continue;
-          glowRef.current.set(span, key);
-
-          span.style.setProperty('--p', `${(-11 + p * 122).toFixed(2)}%`);
-          if (calm) {
-            span.style.removeProperty('transform');
-            span.style.removeProperty('text-shadow');
-          } else if (p > 0 && p < 1) {
-            const arc = Math.sin(p * Math.PI);
-            const lift = (-2.2 * arc).toFixed(2);
-            const scale = (1 + 0.055 * arc).toFixed(3);
-            const alpha = (glowOn ? 0.42 + 0.24 * arc : 0.28).toFixed(2);
-            span.style.transform = `translate3d(0, ${lift}px, 0) scale(${scale})`;
-            span.style.textShadow = `0 0 ${baseGlowPx}px rgba(255, 255, 255, ${alpha})`;
-          } else if (tail > 0.02) {
-            const lift = (-0.6 * tail - 0.2).toFixed(2);
-            const alpha = (0.36 * tail).toFixed(2);
-            const r = Math.max(5, Math.round(baseGlowPx * (0.45 + 0.55 * tail)));
-            span.style.transform = `translate3d(0, ${lift}px, 0)`;
-            span.style.textShadow = `0 0 ${r}px rgba(255, 255, 255, ${alpha})`;
-          } else if (p >= 1) {
-            span.style.transform = 'translate3d(0, -0.25px, 0)';
-            span.style.textShadow = 'none';
-          } else {
-            span.style.transform = 'translate3d(0, 0, 0)';
-            span.style.textShadow = 'none';
-          }
+      } else if (type === 'error') {
+        const now = Date.now();
+        crashDatesRef.current = [...crashDatesRef.current.filter((t) => now - t < 30000), now];
+        const msgStr = String(message || '舞台渲染异常');
+        if (crashDatesRef.current.length >= 4) {
+          setFallbackError(msgStr);
+          latestRef.current.onToast?.('当前设备显存紧张，已自动切回经典歌词以保证流畅');
+          latestRef.current.onSwitchClassic?.();
+        } else if (crashDatesRef.current.length >= 2 && latestRef.current.resolvedMode !== 'still') {
+          latestRef.current.onToast?.('检测到显卡负载较高，已自动切换为轻量静止舞台');
+          latestRef.current.onStageModeChange?.('still');
         }
       }
     };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [applyBudget, buildStatePayload, effectiveAutoHideMs, isImmersive, postToStage, pushClockSample, scheduleFollowUpPulses]);
 
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [trackKey, getAudioElement, getFrequencyData]);
+  // Tear down WebGL contexts cleanly on unmount
+  useEffect(() => () => {
+    clearFollowUpPulses();
+    if (hudTimerRef.current) clearTimeout(hudTimerRef.current);
+    postToStage('teardown', null);
+    readyRef.current = false;
+  }, [clearFollowUpPulses, postToStage]);
 
-  const activeSet = useMemo(() => new Set(activeLines), [activeLines]);
-  const afterglowSet = useMemo(() => new Set(afterglowLines), [afterglowLines]);
-  const lead = activeLines.length > 0 ? activeLines[activeLines.length - 1] : -1;
-  const reducedNow = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  // Push full state when track / lyrics / cover / font / toggles change
+  useEffect(() => {
+    const sig = JSON.stringify([
+      trackKey || track?.id || '',
+      foliaLines.length,
+      foliaLines[0]?.startTime || 0,
+      foliaLines[foliaLines.length - 1]?.fullText || '',
+      resolvedCoverUrl || '',
+      Boolean(showTranslation),
+      Boolean(showRomaji),
+      customFontUrl ? customFontFamily : '',
+      staticMode,
+      isVisible,
+      coverPalette?.primary || '',
+      coverPalette?.secondary || '',
+    ]);
+    if (sig === lastContentSigRef.current) return;
+    lastContentSigRef.current = sig;
+    if (!readyRef.current) return;
+    applyBudget();
+    postToStage('setState', buildStatePayload());
+    scheduleFollowUpPulses();
+  }, [
+    applyBudget,
+    buildStatePayload,
+    coverPalette?.primary,
+    coverPalette?.secondary,
+    customFontFamily,
+    customFontUrl,
+    foliaLines,
+    isVisible,
+    postToStage,
+    resolvedCoverUrl,
+    scheduleFollowUpPulses,
+    showRomaji,
+    showTranslation,
+    staticMode,
+    track?.id,
+    trackKey,
+  ]);
 
-  const cssVars = {
-    '--folia-c1': coverPalette?.primary || '#fa243c',
-    '--folia-c2': coverPalette?.secondary || '#3b82f6',
-    ...(customFontFamily ? { fontFamily: `"${customFontFamily}", inherit` } : {}),
+  // Lightweight hot-switch for stage mode changes (zero reset of lyrics or cover)
+  useEffect(() => {
+    if (lastModeRef.current === resolvedMode) return;
+    lastModeRef.current = resolvedMode;
+    if (!readyRef.current) return;
+    postToStage('setMode', resolvedMode);
+    scheduleFollowUpPulses();
+  }, [postToStage, resolvedMode, scheduleFollowUpPulses]);
+
+  // Lightweight hot-switch for background mode changes
+  useEffect(() => {
+    if (lastBgRef.current === resolvedBg) return;
+    lastBgRef.current = resolvedBg;
+    if (!readyRef.current) return;
+    postToStage('setBackgroundMode', resolvedBg);
+    scheduleFollowUpPulses();
+  }, [postToStage, resolvedBg, scheduleFollowUpPulses]);
+
+  // 10 Hz audio clock + 6-band FFT anchor (3 Hz in static/low-power/TV)
+  useEffect(() => {
+    if (!isVisible) return undefined;
+    const freqBuf = new Uint8Array(64);
+    const intervalMs = staticMode || isTv ? 350 : 100;
+    pushClockSample(freqBuf);
+    const timer = setInterval(() => {
+      pushClockSample(freqBuf);
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [isPlaying, isTv, isVisible, pushClockSample, staticMode]);
+
+  // Re-sync on window resize (DPR budget) & foreground visibility recovery
+  useEffect(() => {
+    const onResize = () => applyBudget();
+    const onVis = () => {
+      if (!document.hidden && readyRef.current) {
+        applyBudget();
+        scheduleFollowUpPulses();
+      }
+    };
+    window.addEventListener('resize', onResize);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [applyBudget, scheduleFollowUpPulses]);
+
+  // Desktop digits 1-9 quick-switch matching Mac FoliaStageMode.fromDigitKey
+  useEffect(() => {
+    if (!seamless) return undefined;
+    const onKeyDown = (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && e.key >= '1' && e.key <= '9') {
+        const mode = foliaModeFromDigitKey(e.key);
+        if (mode) {
+          e.preventDefault();
+          onStageModeChange?.(mode);
+          const meta = getFoliaStageMeta(mode);
+          onToast?.(`已切换主题：${meta.badge} · ${meta.shortName}`);
+          bumpHud();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [bumpHud, onStageModeChange, onToast, seamless]);
+
+  // Manage immersive HUD auto-hide
+  useEffect(() => {
+    if (isImmersive) {
+      setHudVisible(false);
+      if (hudTimerRef.current) clearTimeout(hudTimerRef.current);
+    } else {
+      setHudVisible(true);
+      if (hudTimerRef.current) clearTimeout(hudTimerRef.current);
+    }
+  }, [isImmersive]);
+
+  const handleCycleNextMode = () => {
+    const next = nextFoliaStageMode(resolvedMode);
+    onStageModeChange?.(next);
+    const meta = getFoliaStageMeta(next);
+    onToast?.(`已切换主题：${meta.badge} · ${meta.shortName}`);
+    bumpHud();
   };
+
+  const controlsShown = !isImmersive || hudVisible || pickerOpen;
+  const safeDur = Math.max(1, Number(duration) || 1);
+  const progressPct = Math.min(100, Math.max(0, (liveTime / safeDur) * 100));
+  const chorusLeftPct = currentChorus && safeDur > 15 ? Math.max(0, Math.min(98, (currentChorus.startSec / safeDur) * 100)) : 0;
+  const chorusWidthPct = currentChorus && safeDur > 15
+    ? Math.max(1.5, Math.min(100 - chorusLeftPct, ((currentChorus.endSec - currentChorus.startSec) / safeDur) * 100))
+    : 0;
 
   return (
     <div
-      className={`folia-stage folia-stage-${safeStyle}${isPlaying ? '' : ' is-paused'}${powerSaveMode || reducedNow ? ' is-reduced' : ''}`}
-      style={cssVars}
-      data-folia-style={safeStyle}
+      className={`folia-host ${seamless ? 'is-seamless' : 'is-embedded'}${isTv ? ' is-tv' : ''}`}
+      data-folia-mode={resolvedMode}
+      data-folia-bg={resolvedBg}
+      onMouseMove={() => { if (isImmersive) bumpHud(); }}
     >
-      <div className="folia-ambient" aria-hidden="true">
-        {safeStyle === 'aurora' && (
-          <div ref={ambientPulseRef} style={{ position: 'absolute', inset: 0 }}>
-            <div className="folia-blob folia-blob-a" />
-            <div className="folia-blob folia-blob-b" />
-            <div className="folia-blob folia-blob-c" />
-          </div>
-        )}
-        {safeStyle === 'spotlight' && (
-          <div ref={ambientPulseRef} style={{ position: 'absolute', inset: 0 }}>
-            <div className="folia-beam folia-beam-left" />
-            <div className="folia-beam folia-beam-right" />
-            {MOTES.map((m) => (
-              <span
-                key={m.id}
-                className="folia-mote"
-                style={{ left: m.left, top: m.top, animationDuration: m.dur, animationDelay: m.delay }}
-              />
-            ))}
-          </div>
-        )}
-        {safeStyle === 'editorial' && (
-          <>
-            <div className="folia-editorial-rule" />
-            <div className="folia-editorial-watermark">
-              {track?.title || 'CODA'}
-            </div>
-          </>
-        )}
-        {safeStyle === 'zen' && <div className="folia-zen-halo" />}
-      </div>
+      {/* Full-bleed authentic offline Folia WebGL / PixiJS / Three.js stage */}
+      <iframe
+        ref={iframeRef}
+        className="folia-host-iframe"
+        src={stageUrl}
+        title="Folia 动态歌词舞台"
+        allow="autoplay; fullscreen"
+        sandbox="allow-scripts allow-same-origin"
+      />
 
-      <div className="folia-scroll" ref={scrollRef}>
-        {lines.length === 0 ? (
-          <div className="folia-empty">暂无同步歌词，尽情享受音乐…</div>
-        ) : (
-          lines.map((line, i) => {
-            const isActive = activeSet.has(i);
-            const keepWords = isActive || afterglowSet.has(i);
-            const isPast = !isActive && lead >= 0 && i < activeLines[0];
-            const dist = lead >= 0 ? Math.abs(i - lead) : i;
-            const blurPx = !isActive && !powerSaveMode && !reducedNow ? Math.min(2.8, 0.55 + dist * 0.36) : 0;
-            return (
-              <div
-                key={`${line.startMs ?? i}-${i}`}
-                ref={(el) => { lineRefs.current[i] = el; }}
-                className={`folia-line ${isActive ? 'active' : isPast ? 'past' : 'future'}`}
-                style={blurPx > 0 ? { filter: `blur(${blurPx.toFixed(2)}px)` } : { filter: 'none' }}
-                onClick={() => onSeek?.(Math.max(0, ((Number(line.startMs) || 0) - lyricOffsetMs) / 1000))}
+      {!stageReady && !fallbackError ? (
+        <div className="folia-host-loading">
+          <span>正在加载 Folia 原版舞台（{modeMeta.badge} · {modeMeta.shortName}）…</span>
+        </div>
+      ) : null}
+
+      {fallbackError ? (
+        <div className="folia-host-loading">
+          <div>
+            <div style={{ fontWeight: 700, marginBottom: 6 }}>当前舞台暂不可用</div>
+            <div style={{ fontSize: 12.5, opacity: 0.72, marginBottom: 12 }}>{fallbackError}</div>
+            <button type="button" className="folia-pill-btn" onClick={() => onSwitchClassic?.()}>
+              切回经典歌词
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {seamless ? (
+        <>
+          {/* Top floating frosted glass control pills (matches Mac/iOS FoliaSeamlessStageView) */}
+          <div className={`folia-seamless-topbar ${controlsShown ? 'is-shown' : 'is-hidden'}`}>
+            <button
+              type="button"
+              className="folia-icon-pill"
+              onClick={() => { setIsImmersive(false); onClose?.(); }}
+              title="收起播放页"
+              aria-label="收起播放页"
+            >
+              ∨
+            </button>
+
+            <div className="folia-topbar-spacer" />
+
+            <div className="folia-topbar-cluster">
+              <button
+                type="button"
+                className="folia-pill-btn"
+                onClick={() => { setPickerTab('stages'); setPickerOpen(true); bumpHud(); }}
+                title="打开 19 套原版 Folia 动态歌词舞台与 6 套背景"
               >
-                <div className="folia-main">
-                  {Array.isArray(line.words) && line.words.length > 0 && keepWords
-                    ? line.words.map((wd, wIdx) => (
-                      <span
-                        key={wIdx}
-                        ref={(el) => {
-                          let arr = wordRefs.current.get(i);
-                          if (!arr) {
-                            arr = [];
-                            wordRefs.current.set(i, arr);
-                          }
-                          arr[wIdx] = el;
-                        }}
-                        className="folia-word"
-                      >
-                        {wd.text}
-                      </span>
-                    ))
-                    : line.text}
-                </div>
-                {showTranslation && line.translation ? (
-                  <div className="folia-sub">{line.translation}</div>
-                ) : null}
-                {showRomaji && line.romanization ? (
-                  <div className="folia-sub" style={{ fontSize: 12.5, opacity: 0.62 }}>{line.romanization}</div>
-                ) : null}
-              </div>
-            );
-          })
-        )}
-      </div>
+                <span className="folia-pill-badge">{modeMeta.badge}</span>
+                <span>{modeMeta.shortName}</span>
+                <span style={{ opacity: 0.7, fontSize: 10 }}>▾</span>
+              </button>
 
-      {manualPaused ? (
-        <button
-          type="button"
-          className="folia-browse-hint"
-          onClick={() => {
-            manualPauseUntilRef.current = 0;
-            setManualPaused(false);
-          }}
-        >
-          ↩ 回到当前歌词
-        </button>
+              <button
+                type="button"
+                className="folia-pill-btn"
+                onClick={handleCycleNextMode}
+                title="一键切换到下一个 Folia 舞台主题"
+              >
+                <span>»</span>
+                <span className="folia-hide-xs">下个主题</span>
+              </button>
+
+              <button
+                type="button"
+                className="folia-pill-btn folia-hide-sm"
+                onClick={() => { setPickerTab('backgrounds'); setPickerOpen(true); bumpHud(); }}
+                title="切换舞台背景样式（隐现 / 通透融合 / 通用 / 莫奈 / 漫游 / 星空）"
+              >
+                <span>背景 · {bgMeta.shortName}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`folia-pill-btn ${isImmersive ? 'is-accent' : ''}`}
+                onClick={() => setIsImmersive((v) => !v)}
+                title={isImmersive ? '退出全屏沉浸，恢复底部播控条' : '全屏沉浸播放，控件自动淡隐'}
+              >
+                <span>{isImmersive ? '退出沉浸' : '全屏沉浸'}</span>
+              </button>
+
+              <button
+                type="button"
+                className="folia-pill-btn"
+                onClick={() => { setIsImmersive(false); onSwitchClassic?.(); }}
+                title="关闭动态歌词，切回经典左侧封面 + 右侧歌词布局"
+              >
+                <span>切回经典</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Bottom ultra-slim translucent liquid-glass playback bar */}
+          <div className={`folia-seamless-bottom-wrap ${controlsShown ? 'is-shown' : 'is-hidden'}`}>
+            <div className="folia-slim-bar">
+              <div className="folia-slim-progress-wrap">
+                {currentChorus && safeDur > 15 ? (
+                  <span
+                    className="folia-slim-chorus-mark"
+                    style={{ left: `${chorusLeftPct}%`, width: `${chorusWidthPct}%` }}
+                  />
+                ) : null}
+                <input
+                  type="range"
+                  className="folia-slim-slider"
+                  min={0}
+                  max={safeDur}
+                  step={0.1}
+                  value={Math.min(liveTime, safeDur)}
+                  aria-label="播放进度"
+                  onPointerDown={() => { isDraggingRef.current = true; setIsDraggingProgress(true); bumpHud(); }}
+                  onPointerUp={() => { isDraggingRef.current = false; setIsDraggingProgress(false); bumpHud(); }}
+                  onChange={(e) => {
+                    const nextSec = Number(e.target.value);
+                    setLiveTime(nextSec);
+                    onSeek?.(nextSec);
+                  }}
+                  style={{
+                    background: `linear-gradient(90deg, rgba(255,255,255,0.92) ${progressPct}%, rgba(255,255,255,0.22) ${progressPct}%)`,
+                  }}
+                />
+              </div>
+
+              <div className="folia-slim-row">
+                <div className="folia-slim-cover">
+                  {track?.coverUrl ? (
+                    <img src={track.coverUrl} alt={track.title || ''} />
+                  ) : (
+                    <span>♪</span>
+                  )}
+                </div>
+
+                <div className="folia-slim-meta">
+                  <div className="folia-slim-title">{track?.title || '未在播放'}</div>
+                  <div className="folia-slim-sub">
+                    <span>{track?.artists || ''}</span>
+                    <span className="folia-hide-xs folia-slim-clock">
+                      {formatClock(liveTime)} / {formatClock(duration)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="folia-slim-actions">
+                  {onJumpChorus && duration > 10 ? (
+                    <button
+                      type="button"
+                      className="folia-slim-icon-btn"
+                      onClick={() => { onJumpChorus(); bumpHud(); }}
+                      title="一键直达高潮"
+                    >
+                      🔥
+                    </button>
+                  ) : null}
+
+                  {onToggleLike && track ? (
+                    <button
+                      type="button"
+                      className={`folia-slim-icon-btn ${isLiked ? 'is-liked' : ''}`}
+                      onClick={() => { onToggleLike(); bumpHud(); }}
+                      title={isLiked ? '取消喜欢' : '喜欢'}
+                    >
+                      {isLiked ? '♥' : '♡'}
+                    </button>
+                  ) : null}
+
+                  <button type="button" className="folia-slim-icon-btn" onClick={() => { onPrev?.(); bumpHud(); }} title="上一首">
+                    ⏮
+                  </button>
+                  <button type="button" className="folia-slim-play-btn" onClick={() => { onTogglePlay?.(); bumpHud(); }} title={isPlaying ? '暂停' : '播放'}>
+                    {isPlaying ? '❚❚' : '▶'}
+                  </button>
+                  <button type="button" className="folia-slim-icon-btn" onClick={() => { onNext?.(); bumpHud(); }} title="下一首">
+                    ⏭
+                  </button>
+
+                  {onOpenAudioStudio ? (
+                    <button type="button" className="folia-slim-icon-btn folia-hide-xs" onClick={() => { setIsImmersive(false); onOpenAudioStudio(); }} title="音效与调音">
+                      🎛
+                    </button>
+                  ) : null}
+                  {onOpenDrivingMode ? (
+                    <button type="button" className="folia-slim-icon-btn folia-hide-sm" onClick={() => { setIsImmersive(false); onOpenDrivingMode(); }} title="驾驶模式">
+                      🚗
+                    </button>
+                  ) : null}
+                  {onOpenShare ? (
+                    <button type="button" className="folia-slim-icon-btn" onClick={() => { setIsImmersive(false); onOpenShare(-1); }} title="生成歌词分享卡片">
+                      ↗
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 19-Mode Stage & 6-Background Apple Frosted Picker Sheet */}
+          {pickerOpen ? (
+            <div
+              className="folia-picker-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label="切换 Folia 动态歌词舞台与背景"
+              onClick={(e) => { if (e.target === e.currentTarget) setPickerOpen(false); }}
+            >
+              <div className="folia-picker-sheet">
+                <div className="folia-picker-head">
+                  <div>
+                    <h3>Folia 原版动态歌词舞台</h3>
+                    <p>与 Mac / iOS 同源 19 套 WebGL / PixiJS / Three.js 舞台与 6 套离线背景</p>
+                  </div>
+                  <button type="button" className="folia-pill-btn" onClick={() => setPickerOpen(false)}>
+                    完成
+                  </button>
+                </div>
+
+                <div className="folia-picker-tabs">
+                  <button
+                    type="button"
+                    className={`folia-picker-tab ${pickerTab === 'stages' ? 'active' : ''}`}
+                    onClick={() => setPickerTab('stages')}
+                  >
+                    19 套歌词舞台
+                  </button>
+                  <button
+                    type="button"
+                    className={`folia-picker-tab ${pickerTab === 'backgrounds' ? 'active' : ''}`}
+                    onClick={() => setPickerTab('backgrounds')}
+                  >
+                    6 套离线背景
+                  </button>
+                </div>
+
+                {pickerTab === 'stages' ? (
+                  <div className="folia-picker-grid">
+                    {FOLIA_STAGE_MODES.map((m) => {
+                      const active = m.id === resolvedMode;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          className={`folia-mode-card ${active ? 'active' : ''}`}
+                          onClick={() => {
+                            onStageModeChange?.(m.id);
+                            onToast?.(`已切换主题：${m.badge} · ${m.shortName}`);
+                          }}
+                        >
+                          <div className="folia-mode-card-top">
+                            <span className="folia-mode-num">{m.badge}</span>
+                            {active ? <span className="folia-mode-active-dot">当前</span> : null}
+                          </div>
+                          <div className="folia-mode-name">{m.displayName}</div>
+                          <div className="folia-mode-desc">{m.subtitle}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="folia-picker-grid bg-grid">
+                    {FOLIA_BACKGROUND_MODES.map((bg) => {
+                      const active = bg.id === resolvedBg;
+                      return (
+                        <button
+                          key={bg.id}
+                          type="button"
+                          className={`folia-mode-card ${active ? 'active' : ''}`}
+                          onClick={() => {
+                            onBackgroundModeChange?.(bg.id);
+                            onToast?.(`已切换舞台背景：${bg.shortName}`);
+                          }}
+                        >
+                          <div className="folia-mode-card-top">
+                            <span className="folia-mode-name">{bg.shortName}</span>
+                            {active ? <span className="folia-mode-active-dot">当前</span> : null}
+                          </div>
+                          <div className="folia-mode-desc">{bg.displayName}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="folia-picker-foot">
+                  <span>桌面快捷键：数字键 1–9 快速切换 9 大招牌舞台</span>
+                  <button
+                    type="button"
+                    className="folia-pill-btn"
+                    onClick={() => { setPickerOpen(false); setIsImmersive(false); onSwitchClassic?.(); }}
+                  >
+                    切回经典歌词
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </>
       ) : null}
     </div>
   );

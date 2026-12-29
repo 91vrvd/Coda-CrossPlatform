@@ -1,16 +1,50 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Mobile bottom navigation bar + Android hardware Back button handler.
+// iOS Apple Music-style frosted glass mobile bottom navigation bar + Android hardware Back handler.
 import React, { useEffect, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { useCodaStore } from '../legacy/codaApp.js';
 import { detectPlatform } from '../platform/detect.js';
 
+function NavIcon({ id }) {
+  const props = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
+  if (id === 'home') {
+    return (
+      <svg {...props}>
+        <path d="M3 10.5L12 3l9 7.5" />
+        <path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5" />
+      </svg>
+    );
+  }
+  if (id === 'explore') {
+    return (
+      <svg {...props}>
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5" />
+      </svg>
+    );
+  }
+  if (id === 'library') {
+    return (
+      <svg {...props}>
+        <path d="M9 18V5l12-2v13" />
+        <circle cx="6" cy="18" r="3" />
+        <circle cx="18" cy="16" r="3" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...props}>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </svg>
+  );
+}
+
 const TABS = [
-  { id: 'home', label: '首页', icon: '⌂' },
-  { id: 'explore', label: '发现', icon: '◎' },
-  { id: 'library', label: '音乐库', icon: '♫' },
-  { id: 'plugins', label: '插件音源', icon: '⊞' },
-  { id: 'account', label: '设置', icon: '⚙' },
+  { id: 'home', label: '推荐' },
+  { id: 'explore', label: '探索' },
+  { id: 'library', label: '音乐库' },
+  { id: 'plugins', label: '设置' },
 ];
 
 export default function MobileBottomNav() {
@@ -31,7 +65,7 @@ export default function MobileBottomNav() {
     };
   }, []);
 
-  // Android hardware back button handling (TV mode uses TvModeLayer's double-back & stage stack)
+  // Android hardware back button handling (TV mode uses TvModeLayer's stack)
   useEffect(() => {
     const info = detectPlatform();
     if (!info.isAndroid || info.isTv) return undefined;
@@ -54,7 +88,6 @@ export default function MobileBottomNav() {
       if (st.activeTab !== 'home') {
         return st.setTab?.('home');
       }
-      // Minimize instead of killing playback
       CapApp.minimizeApp?.();
     }).then((h) => {
       handle = h;
@@ -72,7 +105,7 @@ export default function MobileBottomNav() {
         const active =
           activeTab === item.id ||
           (item.id === 'library' && ['liked', 'local', 'recent', 'cloud', 'playlist', 'album', 'artist'].includes(activeTab)) ||
-          (item.id === 'account' && ['sync', 'stats', 'recognize'].includes(activeTab));
+          (item.id === 'plugins' && ['account', 'sync', 'stats', 'recognize'].includes(activeTab));
         return (
           <button
             key={item.id}
@@ -80,7 +113,7 @@ export default function MobileBottomNav() {
             className={`coda-mobile-tab ${active ? 'active' : ''}`}
             onClick={() => setTab?.(item.id)}
           >
-            <span className="coda-mobile-tab-icon" aria-hidden="true">{item.icon}</span>
+            <span className="coda-mobile-tab-icon"><NavIcon id={item.id} /></span>
             <span className="coda-mobile-tab-label">{item.label}</span>
           </button>
         );

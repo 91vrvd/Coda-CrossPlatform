@@ -17,6 +17,7 @@ import {
 } from './androidCore/mvAndLyricsAndroid.js';
 import { syncWithLanPeer } from './androidCore/lanSyncAndroid.js';
 import { buildArtistAlbumFallbackQuery, matchTrack } from './androidCore/trackMatchShared.js';
+import { recognizeAudioPCM8kAndroid } from './androidCore/recognitionAndroid.js';
 import { createTvCompanionHandler } from '../features/tvCompanionHandler.js';
 
 function pickFileViaInput(accept, multiple = false) {
@@ -341,7 +342,24 @@ export function installAndroidBridgeIfNeeded() {
     qrDataUrl: async (text) => QRCode.toDataURL(String(text || ''), { width: 220, margin: 2 }),
     proxyImageUrl: async (url) => proxyStreamUrl(url),
     copyImageDataUrl: async () => false,
-    saveImageDataUrl: async () => false,
+    saveImageDataUrl: async (dataUrl, defaultName = 'coda-lyric-card.png') => {
+      if (!dataUrl) return null;
+      if (isAndroidNative()) {
+        const res = await CodaNative.saveImageBase64({ dataUrl: String(dataUrl), filename: String(defaultName || 'coda-lyric-card.png') });
+        if (res?.ok) {
+          emitToast('已保存高清歌词卡片到相册 Pictures/Coda Studio');
+          return res.filePath || defaultName;
+        }
+        throw new Error(res?.error || '保存图片失败');
+      }
+      const a = document.createElement('a');
+      a.href = String(dataUrl);
+      a.download = String(defaultName || 'coda-lyric-card.png');
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return a.download;
+    },
 
     // Desktop lyrics (not used on Android; stubbed safely)
     toggleDesktopLyrics: () => Promise.resolve(false),
@@ -444,7 +462,18 @@ export function installAndroidBridgeIfNeeded() {
     scanDownloadsFolder: async () => bridge.scanLocalPaths(),
     streamLocalPath: async (filePath) => proxyStreamUrl(filePath),
     revealInFolder: async () => false,
-    deleteDownloaded: async () => false,
+    deleteDownloaded: async (trackId, source, deleteFile = false) => {
+      await initReadyPromise;
+      const all = await store.getAll();
+      const prev = Array.isArray(all.downloadedTracks) ? all.downloadedTracks : [];
+      const target = prev.find((x) => x && String(x.id) === String(trackId) && (!source || x.source === source));
+      if (deleteFile && target?.downloadedPath && isAndroidNative()) {
+        try { await CodaNative.deleteLocalFile({ path: target.downloadedPath }); } catch { /* ignore */ }
+      }
+      const next = prev.filter((x) => x && !(String(x.id) === String(trackId) && (!source || x.source === source)));
+      await store.patch({ downloadedTracks: next });
+      return true;
+    },
     pruneMissingFiles: async () => ({ pruned: 0 }),
     relinkMissing: async () => ({ relinked: 0 }),
     relinkMissingFiles: async () => ({ relinked: 0 }),
@@ -706,12 +735,59 @@ export function installAndroidBridgeIfNeeded() {
     getChorus: (track) => fetchChorusAndroid(track),
     resolveTrackMvs: (track) => resolveTrackMvsAndroid(track),
     proxyMvUrl: (rawUrl, referer) => proxyStreamUrl(rawUrl, referer ? { Referer: referer } : {}),
-    exportTracks: async () => ({ exported: 0 }),
+    exportTracks: async (tracks) => {
+      const list = Array.isArray(tracks) ? tracks.filter((x) => x && x.id != null) : [];
+      if (!list.length) return { exported: 0 };
+      const jsonText = JSON.stringify({ format: 'coda-tracks-v1', exportedAt: Date.now(), count: list.length, tracks: list }, null, 2);
+      const blob = new Blob([jsonText], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Coda-Tracks-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      emitToast(`已导出 ${list.length} 首歌曲清单`);
+      return { exported: list.length };
+    },
     importPlatformHistory: async () => ({ imported: 0 }),
     importExternalHistoryFile: async () => ({ imported: 0 }),
     removeImportedHistorySnapshot: async () => true,
-    pickCustomLyricFont: async () => null,
-    readFontDataUrl: async () => '',
+    pickCustomLyricFont: async () => {
+      const files = await pickFileViaInput('.ttf,.otf,.woff2,.woff', false);
+      if (!files.length) return null;
+      const f = files[0];
+      if (f.size > 16 * 1024 * 1024) {
+        emitToast('字体文件过大（上限 16 MB）');
+        return null;
+      }
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        reader.onerror = () => reject(new Error('读取字体文件失败'));
+        reader.readAsDataURL(f);
+      });
+      if (!dataUrl) return null;
+      const safeName = String(f.name || 'CustomFont').replace(/\.(ttf|otf|woff2?|ttc)$/i, '');
+      const fontKey = `android_font_${Date.now()}`;
+      try { localStorage.setItem(`coda_font_data_${fontKey}`, dataUrl); } catch { /* quota */ }
+      return {
+        path: `android://font/${fontKey}`,
+        name: safeName,
+        family: 'CodaCustomLyricFont',
+        dataUrl,
+      };
+    },
+    readFontDataUrl: async (fp) => {
+      if (!fp || typeof fp !== 'string') return '';
+      if (fp.startsWith('data:')) return fp;
+      if (fp.startsWith('android://font/')) {
+        const key = fp.slice('android://font/'.length);
+        try { return localStorage.getItem(`coda_font_data_${key}`) || ''; } catch { return ''; }
+      }
+      return '';
+    },
     downloadTrack: async (track, resolved, downloadId) => {
       const dlId = String(downloadId || Date.now());
       if (!isAndroidNative()) {
@@ -776,13 +852,7 @@ export function installAndroidBridgeIfNeeded() {
     },
     openDownloadsDir: async () => false,
     fetchLyrics: (track) => fetchLyricsAndroid(track),
-    recognizePCM8k: async () => ({
-      ok: false,
-      hits: [],
-      matches: [],
-      message: 'Android 端听歌识曲正在接入原生录音桥接',
-      error: 'Android 端听歌识曲正在接入原生录音桥接',
-    }),
+    recognizePCM8k: (pcmArray) => recognizeAudioPCM8kAndroid(pcmArray),
 
     // Remote Announcement, Updater, TV Device Profile & Safe External Open
     getSystemVolume: async () => {
@@ -825,6 +895,17 @@ export function installAndroidBridgeIfNeeded() {
       }
       return { enabled: Boolean(enabled) };
     },
+    setTvRuntimeState: async (state = {}) => {
+      if (isAndroidNative()) {
+        try {
+          return await CodaNative.setTvRuntimeState(state);
+        } catch {
+          return state;
+        }
+      }
+      return state;
+    },
+    getFoliaStageUrl: async () => './folia-stage/coda-stage.html?obs=1&splash=0',
     startTvCompanion: async (opts = {}) => {
       if (!isAndroidNative()) {
         return { running: false, unsupported: true, reason: '请在 Android 设备上使用电视扫码辅助服务' };

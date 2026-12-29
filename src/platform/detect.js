@@ -29,12 +29,39 @@ const UA_TV_PATTERNS = [
 
 export function readNativeDeviceProfile() {
   try {
+    if (typeof window !== 'undefined' && window.__codaNativeDeviceProfile && typeof window.__codaNativeDeviceProfile === 'object') {
+      return window.__codaNativeDeviceProfile;
+    }
     if (typeof window !== 'undefined' && window.__CodaAndroidDeviceBridge?.getJson) {
       const parsed = JSON.parse(window.__CodaAndroidDeviceBridge.getJson() || '{}');
-      if (parsed && typeof parsed === 'object') return parsed;
+      if (parsed && typeof parsed === 'object') {
+        window.__codaNativeDeviceProfile = parsed;
+        return parsed;
+      }
     }
   } catch {
     // ignore malformed bridge json
+  }
+  return null;
+}
+
+/**
+ * Asynchronously fetches device profile via Capacitor plugin to eliminate any
+ * addJavascriptInterface timing race on first paint (e.g. Android TV boxes).
+ */
+export async function syncNativeDeviceProfile() {
+  try {
+    if (typeof window === 'undefined' || !window.codaAPI?.getDeviceProfile) return null;
+    const profile = await window.codaAPI.getDeviceProfile();
+    if (profile && typeof profile === 'object') {
+      window.__codaNativeDeviceProfile = profile;
+      applyPlatformClasses();
+      const info = detectPlatform();
+      window.dispatchEvent(new CustomEvent(TV_MODE_CHANGED_EVENT, { detail: info }));
+      return info;
+    }
+  } catch {
+    // ignore
   }
   return null;
 }

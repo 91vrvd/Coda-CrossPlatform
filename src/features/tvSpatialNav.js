@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Spatial D-Pad navigation & TV remote key normalization engine for mainstream Android TV remotes.
+// Spatial D-Pad navigation, range-slider stepping, focus memory anchors,
+// and TV remote key normalization engine for Coda Android TV.
 
 export const TV_FOCUSABLE_SELECTOR = [
   'button:not([disabled])',
@@ -11,12 +12,29 @@ export const TV_FOCUSABLE_SELECTOR = [
   '[role="button"]:not([aria-disabled="true"])',
   '[role="tab"]:not([aria-disabled="true"])',
   '[role="menuitem"]:not([aria-disabled="true"])',
-  '.track-row',
-  '.sidebar-item',
+  // Real Coda DOM classes (aligned with src/legacy/codaApp.js)
   '.nav-item',
-  '.music-card',
-  '.playlist-card',
-  '.card',
+  '.platform-card',
+  '.media-card',
+  '.hero-card',
+  '.track-row',
+  '.fp-track',
+  '.floating-player',
+  '.action-sheet-row',
+  '.pill-chip',
+  '.ios-switch',
+  '.icon-btn',
+  '.btn',
+  '.coda-settings-nav-item',
+  '.coda-tv-rail-btn',
+  '.coda-tv-card',
+  '.coda-tv-lyric-line',
+  '.folia-mode-card',
+  '.folia-pill-btn',
+  '.folia-icon-pill',
+  '.folia-slim-icon-btn',
+  '.folia-slim-play-btn',
+  '.folia-picker-tab',
   '[data-tv-focusable="true"]',
 ].join(', ');
 
@@ -79,6 +97,12 @@ export function normalizeTvKey(rawKey) {
     case 'CHANNEL_DOWN':
     case 'ChannelDown':
       return 'prev';
+    case 'MEDIA_FAST_FORWARD':
+    case 'MediaFastForward':
+      return 'seek_forward';
+    case 'MEDIA_REWIND':
+    case 'MediaRewind':
+      return 'seek_backward';
     case 'MEDIA_STOP':
     case 'MediaStop':
       return 'stop';
@@ -116,27 +140,26 @@ export function findNextFocusableIndex(originRect, candidateRects, direction) {
       if (dy >= -4) continue;
       primary = -dy;
       secondary = Math.abs(dx);
-      if (r.right >= originRect.left && r.left <= originRect.right) overlapBonus = -40;
+      if (r.right >= originRect.left && r.left <= originRect.right) overlapBonus = -45;
     } else if (direction === 'down') {
       if (dy <= 4) continue;
       primary = dy;
       secondary = Math.abs(dx);
-      if (r.right >= originRect.left && r.left <= originRect.right) overlapBonus = -40;
+      if (r.right >= originRect.left && r.left <= originRect.right) overlapBonus = -45;
     } else if (direction === 'left') {
       if (dx >= -4) continue;
       primary = -dx;
       secondary = Math.abs(dy);
-      if (r.bottom >= originRect.top && r.top <= originRect.bottom) overlapBonus = -40;
+      if (r.bottom >= originRect.top && r.top <= originRect.bottom) overlapBonus = -45;
     } else if (direction === 'right') {
       if (dx <= 4) continue;
       primary = dx;
       secondary = Math.abs(dy);
-      if (r.bottom >= originRect.top && r.top <= originRect.bottom) overlapBonus = -40;
+      if (r.bottom >= originRect.top && r.top <= originRect.bottom) overlapBonus = -45;
     } else {
       continue;
     }
 
-    // Penalize cross-axis drift so vertical moves stay in column and horizontal moves stay in row
     const score = primary + secondary * 2.4 + overlapBonus;
     if (score < bestScore) {
       bestScore = score;
@@ -144,6 +167,49 @@ export function findNextFocusableIndex(originRect, candidateRects, direction) {
     }
   }
   return bestIndex;
+}
+
+export function isTextInputElement(el) {
+  if (!el || !el.tagName) return false;
+  if (el.tagName === 'TEXTAREA') return true;
+  if (el.tagName === 'INPUT') {
+    const type = String(el.type || 'text').toLowerCase();
+    return !['range', 'checkbox', 'radio', 'button', 'submit', 'file', 'color'].includes(type);
+  }
+  return Boolean(el.isContentEditable);
+}
+
+/**
+ * Pure helper to step an HTML range slider value left/right by remote D-Pad.
+ */
+export function computeRangeStep(value, min, max, step, direction) {
+  const lo = Number.isFinite(Number(min)) ? Number(min) : 0;
+  const hi = Number.isFinite(Number(max)) ? Number(max) : 100;
+  const st = Number.isFinite(Number(step)) && Number(step) > 0 ? Number(step) : Math.max(1, (hi - lo) / 20);
+  const cur = Number.isFinite(Number(value)) ? Number(value) : lo;
+  const delta = direction === 'right' ? st : -st;
+  const next = Math.min(hi, Math.max(lo, cur + delta));
+  return Math.round(next * 1000) / 1000;
+}
+
+export function stepRangeInput(el, direction) {
+  if (!el || el.tagName !== 'INPUT' || String(el.type).toLowerCase() !== 'range') return false;
+  const next = computeRangeStep(el.value, el.min, el.max, el.step, direction);
+  if (next === Number(el.value)) return false;
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement?.prototype || {}, 'value')?.set;
+  if (setter) setter.call(el, String(next));
+  else el.value = String(next);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+  return true;
+}
+
+export function cycleSelectInput(el) {
+  if (!el || el.tagName !== 'SELECT' || !el.options?.length) return false;
+  const nextIdx = (el.selectedIndex + 1) % el.options.length;
+  el.selectedIndex = nextIdx;
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+  return true;
 }
 
 export function isElementVisible(el) {
@@ -158,15 +224,17 @@ export function isElementVisible(el) {
 
 export function getActiveFocusScope(doc = document) {
   const modalSelectors = [
+    '.coda-tv-input-backdrop',
     '.coda-tv-setup-backdrop',
+    '.folia-picker-backdrop',
     '.coda-announcement-backdrop',
     '.coda-tv-stage',
+    '.fluid-overlay',
     '[role="dialog"][aria-modal="true"]',
     '.modal-sheet',
     '.modal-backdrop',
     '.coda-modal',
     '[role="dialog"]',
-    '.fluid-overlay',
   ];
   for (const sel of modalSelectors) {
     const matches = Array.from(doc.querySelectorAll(sel)).filter(isElementVisible);
@@ -185,7 +253,7 @@ export function collectFocusables(scope = document.body) {
   for (const el of raw) {
     if (seen.has(el)) continue;
     if (!isElementVisible(el)) continue;
-    // Skip elements hidden offscreen horizontally/vertically far outside viewport unless inside scrollable list
+    // Skip elements hidden offscreen horizontally far outside viewport
     const rect = el.getBoundingClientRect();
     if (rect.right < -20 || rect.left > window.innerWidth + 20) continue;
     seen.add(el);
@@ -195,6 +263,7 @@ export function collectFocusables(scope = document.body) {
 }
 
 let lastFocusedEl = null;
+const scopeFocusMemory = new WeakMap();
 
 export function setTvFocusedElement(el) {
   if (lastFocusedEl && lastFocusedEl !== el) {
@@ -215,6 +284,10 @@ export function setTvFocusedElement(el) {
     try { el.focus(); } catch { /* ignore */ }
   }
   lastFocusedEl = el;
+  try {
+    const scope = getActiveFocusScope(document);
+    if (scope) scopeFocusMemory.set(scope, el);
+  } catch { /* ignore */ }
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
     try {
       window.dispatchEvent(new CustomEvent('coda:tv-focus-change', { detail: { el } }));
@@ -234,6 +307,16 @@ export function getTvFocusedElement() {
   return null;
 }
 
+export function restoreFocusInScope(scope = getActiveFocusScope(document)) {
+  if (!scope) return null;
+  const remembered = scopeFocusMemory.get(scope);
+  if (remembered && document.contains(remembered) && scope.contains(remembered) && isElementVisible(remembered)) {
+    return setTvFocusedElement(remembered);
+  }
+  const list = collectFocusables(scope);
+  return list[0] ? setTvFocusedElement(list[0]) : null;
+}
+
 export function moveSpatialFocus(direction) {
   const scope = getActiveFocusScope(document);
   const candidates = collectFocusables(scope);
@@ -241,7 +324,18 @@ export function moveSpatialFocus(direction) {
 
   const current = getTvFocusedElement();
   if (!current || !scope.contains(current)) {
-    return setTvFocusedElement(candidates[0]);
+    return restoreFocusInScope(scope);
+  }
+
+  // Handle HTML range sliders natively with Left / Right D-Pad keys
+  if (
+    (direction === 'left' || direction === 'right') &&
+    current.tagName === 'INPUT' &&
+    String(current.type).toLowerCase() === 'range'
+  ) {
+    if (stepRangeInput(current, direction)) {
+      return current;
+    }
   }
 
   const others = candidates.filter((el) => el !== current);

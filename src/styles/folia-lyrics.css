@@ -1,368 +1,515 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Folia Dynamic Lyrics Stage — 4 GPU-friendly stages (aurora / spotlight / editorial / zen) */
+/* Authentic 19-mode Folia Stage Host, Apple Frosted Pills, Picker Sheet & 2-Column Apple Settings Layout */
 
-.folia-stage {
+.folia-host {
   position: relative;
-  flex: 1;
-  min-height: 0;
-  border-radius: 22px;
+  width: 100%;
+  height: 100%;
+  min-height: 220px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  background: rgba(8, 10, 18, 0.42);
-  isolation: isolate;
+  background: #090a10;
+  color: #f5f5f7;
 }
 
-.folia-ambient {
+.folia-host.is-seamless {
   position: absolute;
   inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
+  z-index: 5;
 }
 
-.folia-blob {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(56px);
-  opacity: 0.48;
-  will-change: transform, opacity;
-  transition: transform 0.22s linear, opacity 0.28s ease;
+.folia-host.is-embedded {
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.folia-blob-a {
-  width: 68%;
-  height: 62%;
-  top: -16%;
-  left: -14%;
-  background: radial-gradient(circle, var(--folia-c1, #fa243c) 0%, transparent 72%);
-  animation: foliaDriftA 18s ease-in-out infinite alternate;
-}
-
-.folia-blob-b {
-  width: 64%;
-  height: 58%;
-  bottom: -18%;
-  right: -12%;
-  background: radial-gradient(circle, var(--folia-c2, #3b82f6) 0%, transparent 72%);
-  animation: foliaDriftB 22s ease-in-out infinite alternate;
-}
-
-.folia-blob-c {
-  width: 52%;
-  height: 46%;
-  top: 28%;
-  left: 24%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.22) 0%, transparent 70%);
-  animation: foliaDriftC 15s ease-in-out infinite alternate;
-  opacity: 0.26;
-}
-
-/* Spotlight volumetric stage beams & floating motes */
-.folia-beam {
-  position: absolute;
-  top: -28%;
-  width: 44%;
-  height: 150%;
-  transform-origin: top center;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, var(--folia-c1, rgba(250, 36, 60, 0.28)) 38%, transparent 82%);
-  filter: blur(18px);
-  opacity: 0.34;
-}
-
-.folia-beam-left {
-  left: 4%;
-  transform: rotate(-16deg);
-  animation: foliaBeamSwingL 9s ease-in-out infinite alternate;
-}
-
-.folia-beam-right {
-  right: 4%;
-  transform: rotate(16deg);
-  animation: foliaBeamSwingR 11s ease-in-out infinite alternate;
-}
-
-.folia-mote {
-  position: absolute;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.55);
-  box-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
-  animation: foliaMoteFloat linear infinite;
-}
-
-/* Editorial magazine backdrop typography */
-.folia-editorial-watermark {
-  position: absolute;
-  left: 24px;
-  right: 24px;
-  bottom: 12px;
-  font-size: clamp(64px, 9vw, 128px);
-  font-weight: 900;
-  letter-spacing: -0.04em;
-  line-height: 0.9;
-  color: rgba(255, 255, 255, 0.045);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  user-select: none;
-}
-
-.folia-editorial-rule {
-  position: absolute;
-  left: 24px;
-  top: 22px;
-  width: 42px;
-  height: 2px;
-  border-radius: 99px;
-  background: var(--folia-c1, var(--accent));
-  opacity: 0.72;
-}
-
-/* Zen minimal calm glass */
-.folia-stage-zen {
-  background: linear-gradient(160deg, rgba(16, 18, 28, 0.54) 0%, rgba(10, 12, 20, 0.68) 100%);
-  border-color: rgba(255, 255, 255, 0.08);
-}
-
-.folia-zen-halo {
+.folia-host-iframe {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 35% 48%, color-mix(in srgb, var(--folia-c1, #7c8aa5) 20%, transparent) 0%, transparent 66%);
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: transparent;
 }
 
-.folia-stage.is-paused .folia-blob,
-.folia-stage.is-paused .folia-beam,
-.folia-stage.is-paused .folia-mote,
-.folia-stage.is-reduced .folia-blob,
-.folia-stage.is-reduced .folia-beam,
-.folia-stage.is-reduced .folia-mote {
-  animation-play-state: paused !important;
-}
-
-.folia-stage.is-reduced .folia-blob {
-  filter: none;
-  opacity: 0.22;
-}
-
-.folia-scroll {
-  position: relative;
+.folia-host-loading {
+  position: absolute;
+  inset: 0;
   z-index: 2;
-  height: 100%;
-  overflow-y: auto;
-  padding: 28vh 24px 36vh;
-  scrollbar-width: none;
-  mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%);
-}
-
-.folia-scroll::-webkit-scrollbar {
-  display: none;
-}
-
-.folia-empty {
-  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
-  font-weight: 600;
-  opacity: 0.72;
-}
-
-.folia-line {
-  padding: 13px 14px;
-  border-radius: 16px;
-  cursor: pointer;
-  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.36s ease, filter 0.36s ease, background 0.28s ease;
-  will-change: transform, opacity;
-}
-
-.folia-line:hover {
-  background: rgba(255, 255, 255, 0.08);
-  opacity: 0.96 !important;
-  filter: none !important;
-}
-
-.folia-line.past {
-  opacity: 0.3;
-}
-
-.folia-line.future {
-  opacity: 0.42;
-}
-
-.folia-line.active {
-  opacity: 1;
-  filter: none;
-}
-
-.folia-main {
-  font-size: clamp(23px, 2.3vw, 31px);
-  font-weight: 800;
-  line-height: 1.38;
-  letter-spacing: -0.02em;
-}
-
-.folia-sub {
-  margin-top: 6px;
-  font-size: 14.5px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.74);
-  line-height: 1.45;
-}
-
-.folia-word {
-  display: inline-block;
-  white-space: pre-wrap;
-  background-image: linear-gradient(
-    90deg,
-    #fff calc(var(--p, -11%) - 11%),
-    rgba(255, 255, 255, 0.34) calc(var(--p, -11%) + 11%)
-  );
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-  will-change: transform, text-shadow;
-}
-
-/* Per-stage typography feel */
-.folia-stage-aurora .folia-line {
   text-align: center;
-  transform-origin: center center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 42%, rgba(250, 36, 60, 0.14), rgba(9, 10, 16, 0.88));
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 14px;
+  pointer-events: auto;
 }
 
-.folia-stage-aurora .folia-line.active {
-  transform: scale(1.045);
-}
-
-.folia-stage-spotlight .folia-line {
-  text-align: center;
-  transform-origin: center center;
-}
-
-.folia-stage-spotlight .folia-line.active {
-  transform: translate3d(0, -2px, 0) scale(1.06);
-  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.09) 0%, transparent 72%);
-}
-
-.folia-stage-editorial .folia-line {
-  text-align: left;
-  transform-origin: left center;
-  padding-left: 18px;
-}
-
-.folia-stage-editorial .folia-main {
-  font-size: clamp(25px, 2.5vw, 34px);
-  font-weight: 900;
-  letter-spacing: -0.03em;
-}
-
-.folia-stage-editorial .folia-line.active {
-  transform: translate3d(10px, 0, 0) scale(1.03);
-  border-left: 3px solid var(--folia-c1, var(--accent));
-}
-
-.folia-stage-zen .folia-line {
-  text-align: left;
-  transform-origin: left center;
-}
-
-.folia-stage-zen .folia-line.past {
-  opacity: 0.24;
-}
-
-.folia-stage-zen .folia-line.future {
-  opacity: 0.34;
-}
-
-.folia-stage-zen .folia-line.active {
-  transform: scale(1.025);
-}
-
-.folia-browse-hint {
+/* Seamless Top Floating Frosted Pills */
+.folia-seamless-topbar {
   position: absolute;
-  right: 14px;
-  bottom: 12px;
-  z-index: 4;
-  padding: 5px 11px;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: max(14px, env(safe-area-inset-top, 14px)) 20px 8px;
+  transition: opacity 0.28s ease, transform 0.28s ease;
+  -webkit-app-region: no-drag;
+}
+
+.folia-seamless-topbar.is-hidden {
+  opacity: 0;
+  transform: translateY(-14px);
+  pointer-events: none;
+}
+
+.folia-topbar-spacer {
+  flex: 1;
+  min-width: 12px;
+  height: 32px;
+  -webkit-app-region: drag;
+}
+
+.folia-topbar-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  -webkit-app-region: no-drag;
+}
+
+.folia-icon-pill {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.16s ease, transform 0.14s ease;
+}
+
+.folia-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(12, 14, 22, 0.72);
-  color: rgba(255, 255, 255, 0.85);
-  font-size: 11.5px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(0, 0, 0, 0.50);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  color: #ffffff;
+  font-size: 12.5px;
   font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, transform 0.14s ease, border-color 0.16s ease;
+}
+
+.folia-pill-btn:hover,
+.folia-icon-pill:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.folia-pill-btn.is-accent {
+  background: var(--accent, #fa243c);
+  border-color: var(--accent, #fa243c);
+}
+
+.folia-pill-badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+/* Bottom Ultra-Slim Translucent Liquid-Glass Playback Bar */
+.folia-seamless-bottom-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  padding: 0 18px max(18px, env(safe-area-inset-bottom, 18px));
+  transition: opacity 0.28s ease, transform 0.28s ease;
+  pointer-events: none;
+}
+
+.folia-seamless-bottom-wrap.is-hidden {
+  opacity: 0;
+  transform: translateY(18px);
+}
+
+.folia-slim-bar {
+  pointer-events: auto;
+  width: min(760px, 100%);
+  border-radius: 24px;
+  padding: 8px 14px 10px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(12, 13, 20, 0.62) 100%);
+  backdrop-filter: blur(28px) saturate(1.4);
+  -webkit-backdrop-filter: blur(28px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
+}
+
+.folia-slim-progress-wrap {
+  position: relative;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.folia-slim-chorus-mark {
+  position: absolute;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(250, 36, 60, 0.68);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.folia-slim-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+  position: relative;
+  z-index: 2;
+}
+
+.folia-slim-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+.folia-slim-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.folia-slim-cover {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.folia-slim-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.folia-slim-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.folia-slim-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.folia-slim-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.folia-slim-clock {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+.folia-slim-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.folia-slim-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 15px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.folia-slim-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.folia-slim-icon-btn.is-liked {
+  color: var(--accent, #fa243c);
+}
+
+.folia-slim-play-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: none;
+  background: #ffffff;
+  color: #0b0c10;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 16px rgba(255, 255, 255, 0.25);
+}
+
+/* 19-Mode Stage & 6-Background Picker Sheet */
+.folia-picker-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9600;
+  background: rgba(6, 7, 12, 0.74);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.folia-picker-sheet {
+  width: min(860px, 100%);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 26px;
+  background: rgba(20, 22, 30, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 32px 84px rgba(0, 0, 0, 0.65);
+  padding: 22px 24px 18px;
+  color: #f5f5f7;
+}
+
+.folia-picker-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.folia-picker-head h3 {
+  margin: 0 0 4px;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.folia-picker-head p {
+  margin: 0;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.66);
+}
+
+.folia-picker-tabs {
+  display: inline-flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  align-self: flex-start;
+  margin-bottom: 14px;
+}
+
+.folia-picker-tab {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
   cursor: pointer;
 }
 
-@keyframes foliaDriftA {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  100% { transform: translate3d(14%, 10%, 0) scale(1.16); }
+.folia-picker-tab.active {
+  background: var(--accent, #fa243c);
+  color: #ffffff;
 }
 
-@keyframes foliaDriftB {
-  0% { transform: translate3d(0, 0, 0) scale(1.05); }
-  100% { transform: translate3d(-16%, -12%, 0) scale(0.95); }
+.folia-picker-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 10px;
+  padding: 2px 2px 8px;
 }
 
-@keyframes foliaDriftC {
-  0% { transform: translate3d(-8%, 6%, 0) scale(0.9); }
-  100% { transform: translate3d(12%, -10%, 0) scale(1.15); }
+.folia-picker-grid.bg-grid {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
 }
 
-@keyframes foliaBeamSwingL {
-  0% { transform: rotate(-22deg); }
-  100% { transform: rotate(-6deg); }
+.folia-mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 5px;
+  padding: 12px 13px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f5f5f7;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
 }
 
-@keyframes foliaBeamSwingR {
-  0% { transform: rotate(22deg); }
-  100% { transform: rotate(6deg); }
+.folia-mode-card:hover {
+  background: rgba(255, 255, 255, 0.11);
+  transform: translateY(-1px);
 }
 
-@keyframes foliaMoteFloat {
-  0% { transform: translate3d(0, 14px, 0); opacity: 0; }
-  20% { opacity: 0.7; }
-  80% { opacity: 0.55; }
-  100% { transform: translate3d(10px, -68px, 0); opacity: 0; }
+.folia-mode-card.active {
+  border-color: var(--accent, #fa243c);
+  background: rgba(250, 36, 60, 0.18);
+  box-shadow: 0 0 0 1px rgba(250, 36, 60, 0.45);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .folia-blob, .folia-beam, .folia-mote {
-    animation: none !important;
-  }
+.folia-mode-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
-/* NowPlaying compact Native / Folia mode switcher */
+.folia-mode-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.folia-mode-active-dot {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent, #fa243c);
+  color: #ffffff;
+}
+
+.folia-mode-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.folia-mode-desc {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.64);
+}
+
+.folia-picker-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.56);
+}
+
+/* Native / Folia Switcher Pill in Classic Now Playing View */
 .lyrics-mode-switcher {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   padding: 2px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .lyrics-mode-btn {
   border: none;
   background: transparent;
-  color: rgba(255, 255, 255, 0.76);
-  font-size: 11px;
-  font-weight: 700;
-  padding: 3px 9px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
   border-radius: 999px;
   cursor: pointer;
+  white-space: nowrap;
   transition: background 0.18s ease, color 0.18s ease;
 }
 
 .lyrics-mode-btn.active {
   background: rgba(255, 255, 255, 0.24);
-  color: #fff;
+  color: #ffffff;
 }
 
-/* Reorganized 2-column grouped Settings layout */
+.folia-browse-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(15, 17, 26, 0.84);
+  backdrop-filter: blur(16px);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Apple-style 2-Column Grouped Settings Layout */
 .coda-settings-layout {
   display: grid;
   grid-template-columns: 224px minmax(0, 1fr);
@@ -376,41 +523,49 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 12px;
+  padding: 12px 10px;
   border-radius: 20px;
   background: var(--bg-elev);
-  border: 1px solid var(--glass-border);
   backdrop-filter: var(--glass-filter);
   -webkit-backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-rim);
+}
+
+.coda-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .coda-settings-group-title {
   font-size: 11px;
   font-weight: 700;
   color: var(--text-dim);
+  letter-spacing: 0.04em;
   padding: 2px 10px 4px;
-  letter-spacing: 0.03em;
 }
 
 .coda-settings-nav-item {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 9px;
+  justify-content: space-between;
+  gap: 8px;
   padding: 9px 11px;
-  border-radius: 12px;
   border: none;
+  border-radius: 12px;
   background: transparent;
   color: var(--text-sec);
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
-  text-align: left;
   cursor: pointer;
-  transition: background 0.16s ease, color 0.16s ease;
+  text-align: left;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .coda-settings-nav-item:hover {
-  background: var(--surface-strong);
+  background: rgba(140, 148, 170, 0.14);
   color: var(--text);
 }
 
@@ -419,17 +574,50 @@
   color: var(--accent);
 }
 
+.coda-settings-nav-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .coda-settings-nav-count {
-  margin-left: auto;
   font-size: 11px;
-  opacity: 0.72;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(140, 148, 170, 0.18);
+  color: var(--text-sec);
+  font-weight: 700;
 }
 
 .coda-settings-pane {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 @media (max-width: 860px) {
+  .folia-hide-sm {
+    display: none !important;
+  }
+  .folia-seamless-topbar {
+    padding: max(10px, env(safe-area-inset-top, 10px)) 12px 6px;
+  }
+  .folia-slim-bar {
+    border-radius: 20px;
+    padding: 8px 10px 10px;
+  }
+  .folia-picker-sheet {
+    padding: 16px 14px;
+    max-height: 90vh;
+  }
+  .folia-picker-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .coda-settings-layout {
     grid-template-columns: 1fr;
     gap: 14px;
@@ -444,6 +632,7 @@
   }
   .coda-settings-group {
     display: flex;
+    flex-direction: row;
     align-items: center;
     gap: 6px;
     flex-shrink: 0;
@@ -454,6 +643,12 @@
   .coda-settings-nav-item {
     width: auto;
     white-space: nowrap;
-    padding: 7px 11px;
+    padding: 7px 12px;
+  }
+}
+
+@media (max-width: 520px) {
+  .folia-hide-xs {
+    display: none !important;
   }
 }

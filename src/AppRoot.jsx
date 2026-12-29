@@ -10,13 +10,14 @@ import AIAssistantModal from './features/AIAssistantModal.jsx';
 import PlaybackModeSheet from './features/PlaybackModeSheet.jsx';
 import QuickPlaylistSwitcherModal from './features/QuickPlaylistSwitcherModal.jsx';
 import { getPlaybackModeMeta } from './features/playbackModeEngine.js';
-import { detectPlatform } from './platform/detect.js';
+import { detectPlatform, syncNativeDeviceProfile } from './platform/detect.js';
 
 import { APP_VERSION } from './version.js';
 
 export default function AppRoot() {
   useEffect(() => {
     const unbind = bindCodaWindowVisibility();
+    void syncNativeDeviceProfile();
     return () => {
       if (typeof unbind === 'function') unbind();
     };
