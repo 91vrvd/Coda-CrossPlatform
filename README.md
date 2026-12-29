@@ -20,24 +20,24 @@
 ## 下载
 
 <!-- DOWNLOADS:START -->
-**最新版本：v1.7.1 · Windows & Android**
+**最新版本：v1.7.2 · Windows & Android**
 
 <table width="100%">
 <tr>
 <td width="50%" valign="top">
 <b>Windows</b><br>
 Windows 10 / 11（64 位）<br>
-<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.1/Coda-Studio-1.7.1-win-x64-Setup.exe"><b>安装版</b></a> · <a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.1/Coda-Studio-1.7.1-win-x64-Portable.exe"><b>便携版</b></a>
+<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.2/Coda-Studio-1.7.2-win-x64-Setup.exe"><b>安装版</b></a> · <a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.2/Coda-Studio-1.7.2-win-x64-Portable.exe"><b>便携版</b></a>
 </td>
 <td width="50%" valign="top">
 <b>Android</b><br>
 Android 8.0+（API 26–34）<br>
-<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.1/Coda-Studio-1.7.1-android.apk"><b>下载 APK</b></a>
+<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.2/Coda-Studio-1.7.2-android.apk"><b>下载 APK</b></a>
 </td>
 </tr>
 </table>
 
-<sub>累计下载 303 · Windows 142 · Android 161 · 每日更新</sub>
+<sub>累计下载 308 · Windows 144 · Android 164 · 每日更新</sub>
 <!-- DOWNLOADS:END -->
 
 > 需要 iPhone / iPad / macOS 原生版？请前往 Apple 端独立仓库：[91vrvd/Coda](https://github.com/91vrvd/Coda)

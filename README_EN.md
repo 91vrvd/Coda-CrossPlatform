@@ -20,24 +20,24 @@ Based on [Wow-CaiCai/Coda](https://github.com/Wow-CaiCai/Coda) and [91vrvd/Coda]
 ## Downloads
 
 <!-- DOWNLOADS:START -->
-**Latest Release: v1.7.1 · Windows & Android**
+**Latest Release: v1.7.2 · Windows & Android**
 
 <table width="100%">
 <tr>
 <td width="50%" valign="top">
 <b>Windows</b><br>
 Windows 10 / 11 (64-bit)<br>
-<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.1/Coda-Studio-1.7.1-win-x64-Setup.exe"><b>Installer</b></a> · <a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.1/Coda-Studio-1.7.1-win-x64-Portable.exe"><b>Portable</b></a>
+<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.2/Coda-Studio-1.7.2-win-x64-Setup.exe"><b>Installer</b></a> · <a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.2/Coda-Studio-1.7.2-win-x64-Portable.exe"><b>Portable</b></a>
 </td>
 <td width="50%" valign="top">
 <b>Android</b><br>
 Android 8.0+ (API 26–34)<br>
-<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.1/Coda-Studio-1.7.1-android.apk"><b>Download APK</b></a>
+<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.2/Coda-Studio-1.7.2-android.apk"><b>Download APK</b></a>
 </td>
 </tr>
 </table>
 
-<sub>Total downloads 303 · Windows 142 · Android 161 · Updated daily</sub>
+<sub>Total downloads 308 · Windows 144 · Android 164 · Updated daily</sub>
 <!-- DOWNLOADS:END -->
 
 > Looking for the native iPhone / iPad / macOS app? Visit the standalone Apple repository: [91vrvd/Coda](https://github.com/91vrvd/Coda)
