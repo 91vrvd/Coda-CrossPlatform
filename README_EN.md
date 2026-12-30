@@ -20,19 +20,19 @@ Based on [Wow-CaiCai/Coda](https://github.com/Wow-CaiCai/Coda) and [91vrvd/Coda]
 ## Downloads
 
 <!-- DOWNLOADS:START -->
-**Latest Release: v1.7.2 · Windows & Android**
+**Latest Release: v1.7.3 · Windows & Android**
 
 <table width="100%">
 <tr>
 <td width="50%" valign="top">
 <b>Windows</b><br>
 Windows 10 / 11 (64-bit)<br>
-<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.2/Coda-Studio-1.7.2-win-x64-Setup.exe"><b>Installer</b></a> · <a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.2/Coda-Studio-1.7.2-win-x64-Portable.exe"><b>Portable</b></a>
+<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.3/Coda-Studio-1.7.3-win-x64-Setup.exe"><b>Installer</b></a> · <a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.3/Coda-Studio-1.7.3-win-x64-Portable.exe"><b>Portable</b></a>
 </td>
 <td width="50%" valign="top">
 <b>Android</b><br>
 Android 8.0+ (API 26–34)<br>
-<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.2/Coda-Studio-1.7.2-android.apk"><b>Download APK</b></a>
+<a href="https://github.com/91vrvd/Coda-CrossPlatform/releases/download/v1.7.3/Coda-Studio-1.7.3-android.apk"><b>Download APK</b></a>
 </td>
 </tr>
 </table>
@@ -45,6 +45,8 @@ Android 8.0+ (API 26–34)<br>
 ## Features at a Glance
 
 Built for Windows 10/11, Android 8.0+ phones/tablets, and **mainstream Android TVs, TV boxes & projectors**, this standalone cross-platform music client brings together: **authentic Mac/iOS Folia 19-mode WebGL/PixiJS/Three.js dynamic lyrics stages + 6 offline backgrounds (lossless seamless full-bleed stage, frosted glass top pills, 1–9 hotkeys, slim playback bar & 6-band live FFT)**, **unified 5-mode playback & non-interruptive quick playlist switching**, **Apple-style 4-group 2-column Settings & iOS liquid-glass mobile layout (with portrait single-column Now Playing)**, **rebuilt Apple TV 10-foot experience (left frosted rail, deadlock-free D-Pad key handling, real DOM spatial nav, range-slider stepping, phone QR keyboard panel, virtual remote, remote Folia 19 switching & Cookie sync)**, **Android native parity (custom lyric fonts, saving lyric cards to gallery, deleting downloaded files, track export & 8kHz audio fingerprint recognition)**, **smart local Music Roaming & cross-script track matching**, **built-in 7obu AI Assistant & direct Settings search**, **re-login-free `.codabackup` backup/restore**, **secure LAN sync & cross-platform Listen Together rooms**, **custom wallpapers with opacity/blur controls**, **Windows custom cache/download folders & full SMTC media controls**, **Android system volume sync & AudioFocus interruption recovery**, **cloud sync offline retry queue & Listening Report v2**, **AudioWorklet mastering DSP engine**, **Windows transparent desktop lyrics & global hotkeys**, **Android native foreground media service & lock screen controls**, **3-tier autoplay, power-saving mode & one-tap crash reporting**.
+
+**New in v1.7.3**: Unified v1.7.3 across all platforms (`versionCode 10703`) — (1) **Playback Lyrics Font Size Controls (#9)**: added Compact 80% / Standard 100% / Large 120% presets, a 70%–135% slider, and live preview in Settings › Lyrics & Folia Stage affecting both classic lyrics and all 19 Folia stages, plus tuned Android phone portrait base lyric sizing from `27px` to `21px`; (2) **Android TV Phone Companion & Focus Polish (#8)**: rewrote LAN IP selection to prefer active Wi-Fi/Ethernet via `ConnectivityManager` while excluding `p2p`/hotspot/VPN virtual interfaces, added multi-NIC IP switching, honest no-LAN warnings, and manual 6-char pairing token entry on the phone web UI, and replaced the harsh neon-cyan crosshair focus beacon with refined Apple TV / myMusic-style element-native focus rings; (3) **Synced Apple Folia clock & WebKit resilience fixes (#76)**.
 
 **New in v1.7.2**: (1) **Embedded the authentic Mac/iOS Folia 19-mode WebGL/PixiJS/Three.js lyric stage bundle + 6 offline backgrounds** (served via privileged `coda-folia://` on Windows and same-origin WebView on Android/TV with 10 Hz clock sync, 6-band FFT, 1–9 quick switching, auto-hide immersive HUD & liquid-glass slim playback bar — replacing the 4 CSS presets); (2) **Rebuilt Android TV 10-foot UX (#5)**: fixed `addJavascriptInterface` startup race and D-Pad swallowing deadlock (`tvJsReady`/`tvTextInputFocused` guards + `ACTION_UP` pairing), updated `tvSpatialNav.js` to real Coda DOM classes with D-Pad range-slider/select stepping, replaced the cluttered top bar with an Apple TV left frosted rail and dual Folia-19/Classic living-room stage, added the myMusic-inspired phone QR input panel on OK, and upgraded the inline companion web UI to 4 tabs (Keyboard & Virtual Remote / Play, Queue & Folia 19 / `.js` Sources, Plugins, Backups & Benchmark / Account Cookie Sync); (3) **Apple 4-group Settings & Android Parity**: wired the real 4-group 2-column Settings sidebar, fixed mobile `.floating-player`/`.fluid-overlay` styles with an Apple Music frosted dock and portrait single-column Now Playing view, and added Android custom lyric fonts, gallery card saving, download deletion, track export & 8kHz NetEase fingerprint recognition.
 

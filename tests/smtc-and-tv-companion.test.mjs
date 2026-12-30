@@ -15,17 +15,17 @@ test('renderer shortcut defaults disable media key hijacking and SMTC uses live 
   assert.match(smSrc, /mediaDefaultMigratedV171/);
 });
 
-test('tvSpatialNav includes Coda modal selectors and TvModeLayer renders floating focus beacon (Issue #5)', () => {
+test('tvSpatialNav includes Coda modal selectors and TvModeLayer uses refined element-native focus rings (Issue #5/#8)', () => {
   const navSrc = fs.readFileSync(path.join(ROOT, 'src/features/tvSpatialNav.js'), 'utf8');
   assert.match(navSrc, /\.modal-backdrop/);
   assert.match(navSrc, /\.modal-sheet/);
   assert.match(navSrc, /\.fluid-overlay/);
   const tvLayer = fs.readFileSync(path.join(ROOT, 'src/features/TvModeLayer.jsx'), 'utf8');
   assert.match(tvLayer, /startTvCompanion/);
-  assert.match(tvLayer, /coda-tv-beacon/);
+  assert.doesNotMatch(tvLayer, /coda-tv-beacon/);
   const tvCss = fs.readFileSync(path.join(ROOT, 'src/styles/android-tv.css'), 'utf8');
-  assert.match(tvCss, /#38f2ff/i);
-  assert.match(tvCss, /z-index:\s*99999/);
+  assert.match(tvCss, /body\.platform-tv \.coda-tv-focused/);
+  assert.doesNotMatch(tvCss, /coda-tv-beacon/);
 });
 
 test('createTvCompanionHandler supports state, control, search, input, lx import & addons RPC (Issue #5)', async () => {

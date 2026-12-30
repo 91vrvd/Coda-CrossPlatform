@@ -1,7 +1,7 @@
 {
   "name": "coda-studio-crossplatform",
   "productName": "Coda Studio",
-  "version": "1.7.2",
+  "version": "1.7.3",
   "description": "Coda Studio for Windows 10/11 & Android — Multi-platform music player with Coda Plugin SDK v1, LX custom sources, real-time Studio DSP/EQ, independent pitch & speed tuning, HD MV cinema, Driving Mode, Audio Recognition, LAN Sync, and Desktop Lyrics.",
   "author": "Coda Studio Contributors (Upstream: Wow-CaiCai/Coda & 91vrvd/Coda)",
   "license": "AGPL-3.0-or-later",

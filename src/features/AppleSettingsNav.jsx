@@ -113,6 +113,8 @@ export function LyricsFoliaSettingsPane({
   setFoliaBackgroundMode,
   foliaImmersiveAutoHideSec,
   setFoliaImmersiveAutoHideSec,
+  lyricsFontScale = 1,
+  setLyricsFontScale,
   enhancedLyricGlow,
   setEnhancedLyricGlow,
   showTranslation,
@@ -245,6 +247,68 @@ export function LyricsFoliaSettingsPane({
       </div>
 
       <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>播放页歌词字号</div>
+            <div style={{ fontSize: 12, color: 'var(--text-sec)', marginTop: 2 }}>
+              同时作用于经典逐字歌词与全部 19 套 Folia 动态舞台（70% – 135%）
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {[
+              [0.8, '紧凑 80%'],
+              [1.0, '标准 100%'],
+              [1.2, '偏大 120%'],
+            ].map(([preset, label]) => (
+              <button
+                key={label}
+                type="button"
+                className={`pill-chip ${Math.abs((Number(lyricsFontScale) || 1) - preset) < 0.02 ? 'active' : ''}`}
+                onClick={() => setLyricsFontScale?.(preset)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <input
+            type="range"
+            className="coda-slider"
+            min={0.7}
+            max={1.35}
+            step={0.05}
+            style={{ flex: 1, minWidth: 180 }}
+            value={Math.round(Math.max(0.7, Math.min(1.35, Number(lyricsFontScale) || 1)) * 100) / 100}
+            onChange={(e) => setLyricsFontScale?.(Number(e.target.value))}
+          />
+          <span style={{ fontSize: 13, fontWeight: 700, minWidth: 46, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+            {Math.round((Number(lyricsFontScale) || 1) * 100)}%
+          </span>
+          {Math.abs((Number(lyricsFontScale) || 1) - 1) > 0.01 ? (
+            <button type="button" className="btn" style={{ padding: '5px 10px', fontSize: 12 }} onClick={() => setLyricsFontScale?.(1)}>
+              恢复默认
+            </button>
+          ) : null}
+        </div>
+        <div
+          style={{
+            padding: '12px 14px',
+            borderRadius: 12,
+            background: 'rgba(128, 128, 140, 0.1)',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <div style={{ fontSize: `calc(21px * ${Math.max(0.7, Math.min(1.35, Number(lyricsFontScale) || 1))})`, fontWeight: 800, lineHeight: 1.38 }}>
+            夜空中最亮的星，能否听清
+          </div>
+          <div style={{ fontSize: `calc(13.5px * ${Math.max(0.7, Math.min(1.35, Number(lyricsFontScale) || 1))})`, color: 'var(--text-sec)', marginTop: 4 }}>
+            Brightest star in the night sky, can you hear me
+          </div>
+        </div>
+      </div>
+
+      <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div>
             <div style={{ fontWeight: 700, fontSize: 14 }}>逐字歌词增强光晕与余晖</div>
@@ -317,20 +381,40 @@ export function AudioStudioSettingsPane({ cardStyle, studio, onOpenEq, onOpenTun
 
 export function TvSettingsPane({ cardStyle, onToast }) {
   const [platform, setPlatform] = useState(() => detectPlatform());
-  const [companion, setCompanion] = useState({ running: false, url: '', urls: [], token: '', qr: '', error: '', loading: false });
+  const [companion, setCompanion] = useState({ running: false, url: '', urls: [], hasLanIp: true, selectedIndex: 0, token: '', qr: '', error: '', loading: false });
+
+  const applyCompanionStatus = useCallback(async (st, chosenIdx = 0) => {
+    const urls = Array.isArray(st?.urls) && st.urls.length > 0 ? st.urls : (st?.url ? [st.url] : []);
+    const idx = Math.max(0, Math.min(chosenIdx, Math.max(0, urls.length - 1)));
+    const activeUrl = urls[idx] || st?.url || '';
+    const hasLanIp = st?.hasLanIp !== false && !/^https?:\/\/127\.0\.0\.1[:/]/i.test(activeUrl);
+    let qr = '';
+    if (activeUrl && hasLanIp) {
+      try { qr = (await window.codaAPI?.qrDataUrl?.(activeUrl)) || ''; } catch { /* ignore */ }
+    }
+    setCompanion({
+      running: Boolean(st?.running),
+      url: activeUrl,
+      urls,
+      hasLanIp,
+      selectedIndex: idx,
+      token: st?.token || '',
+      qr,
+      error: hasLanIp ? '' : '未检测到电视局域网 IP（仅识别到本机回环 127.0.0.1），请确认电视已连接路由器 Wi-Fi 或有线网。',
+      loading: false,
+    });
+  }, []);
 
   useEffect(() => {
     const sync = () => setPlatform(detectPlatform());
     window.addEventListener(TV_MODE_CHANGED_EVENT, sync);
     window.codaAPI?.getTvCompanionStatus?.().then(async (st) => {
       if (st?.running && st?.url) {
-        let qr = '';
-        try { qr = (await window.codaAPI?.qrDataUrl?.(st.url)) || ''; } catch { /* ignore */ }
-        setCompanion({ running: true, url: st.url, urls: st.urls || [st.url], token: st.token || '', qr, error: '', loading: false });
+        await applyCompanionStatus(st, 0);
       }
     }).catch(() => {});
     return () => window.removeEventListener(TV_MODE_CHANGED_EVENT, sync);
-  }, []);
+  }, [applyCompanionStatus]);
 
   const startQr = useCallback(async () => {
     if (!window.codaAPI?.startTvCompanion) {
@@ -341,21 +425,27 @@ export function TvSettingsPane({ cardStyle, onToast }) {
     try {
       const st = await window.codaAPI.startTvCompanion();
       if (st?.running && st?.url) {
-        let qr = '';
-        try { qr = (await window.codaAPI?.qrDataUrl?.(st.url)) || ''; } catch { /* ignore */ }
-        setCompanion({ running: true, url: st.url, urls: st.urls || [st.url], token: st.token || '', qr, error: '', loading: false });
+        await applyCompanionStatus(st, 0);
         onToast?.('已开启手机扫码遥控 / 传音源服务');
       } else {
-        setCompanion({ running: false, url: '', urls: [], token: '', qr: '', error: st?.reason || st?.error || '启动失败', loading: false });
+        setCompanion({ running: false, url: '', urls: [], hasLanIp: false, selectedIndex: 0, token: '', qr: '', error: st?.reason || st?.error || '启动失败', loading: false });
       }
     } catch (err) {
-      setCompanion({ running: false, url: '', urls: [], token: '', qr: '', error: err?.message || '启动失败', loading: false });
+      setCompanion({ running: false, url: '', urls: [], hasLanIp: false, selectedIndex: 0, token: '', qr: '', error: err?.message || '启动失败', loading: false });
     }
-  }, [onToast]);
+  }, [applyCompanionStatus, onToast]);
+
+  const selectCompanionUrl = useCallback(async (idx) => {
+    if (!companion.urls[idx]) return;
+    const nextUrl = companion.urls[idx];
+    let qr = '';
+    try { qr = (await window.codaAPI?.qrDataUrl?.(nextUrl)) || ''; } catch { /* ignore */ }
+    setCompanion((prev) => ({ ...prev, url: nextUrl, selectedIndex: idx, qr }));
+  }, [companion.urls]);
 
   const stopQr = useCallback(async () => {
     await window.codaAPI?.stopTvCompanion?.();
-    setCompanion({ running: false, url: '', urls: [], token: '', qr: '', error: '', loading: false });
+    setCompanion({ running: false, url: '', urls: [], hasLanIp: true, selectedIndex: 0, token: '', qr: '', error: '', loading: false });
     onToast?.('已停止手机扫码辅助服务');
   }, [onToast]);
 
@@ -414,13 +504,34 @@ export function TvSettingsPane({ cardStyle, onToast }) {
             <div style={{ flex: 1, minWidth: 220, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ fontSize: 14, fontWeight: 700 }}>配对令牌：{companion.token}</div>
               <div style={{ fontSize: 12.5, fontFamily: 'ui-monospace, monospace', color: 'var(--accent)', wordBreak: 'break-all' }}>{companion.url}</div>
+              {companion.urls.length > 1 ? (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span style={{ fontSize: 12, color: 'var(--text-sec)' }}>切换网卡地址：</span>
+                  {companion.urls.map((u, idx) => {
+                    const host = u.replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+                    return (
+                      <button
+                        key={u}
+                        type="button"
+                        className={`pill-chip ${idx === companion.selectedIndex ? 'active' : ''}`}
+                        onClick={() => void selectCompanionUrl(idx)}
+                      >
+                        {host}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+              <div style={{ fontSize: 12, color: 'var(--text-sec)', lineHeight: 1.5 }}>
+                若手机浏览器打开超时，请确认与电视同处一个路由器网段（关闭路由器 AP 隔离/访客网络）或切换上方备选网卡地址。
+              </div>
               <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => { window.codaAPI?.copyText?.(companion.url); onToast?.('已复制连接网址'); }}>
                 复制网址
               </button>
             </div>
           </div>
         ) : companion.error ? (
-          <div style={{ fontSize: 12.5, color: 'var(--text-sec)' }}>{companion.error}</div>
+          <div style={{ fontSize: 12.5, color: '#f59e0b', lineHeight: 1.5 }}>{companion.error}</div>
         ) : null}
       </div>
     </div>

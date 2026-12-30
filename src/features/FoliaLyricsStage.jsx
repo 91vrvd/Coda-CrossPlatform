@@ -58,6 +58,7 @@ export default function FoliaLyricsStage({
   backgroundMode = 'latent',
   styleVariant,
   immersiveAutoHideSec = 4,
+  lyricsFontScale = 1,
   customFontUrl = null,
   customFontFamily = '',
   isLiked = false,
@@ -82,6 +83,7 @@ export default function FoliaLyricsStage({
 }) {
   const resolvedMode = resolveFoliaStageMode(stageMode || styleVariant || 'diorama');
   const resolvedBg = resolveFoliaBackgroundMode(backgroundMode || 'latent');
+  const resolvedFontScale = Math.round(Math.max(0.7, Math.min(1.35, Number(lyricsFontScale) || 1)) * 100) / 100;
   const modeMeta = getFoliaStageMeta(resolvedMode);
   const bgMeta = getFoliaBackgroundMeta(resolvedBg);
 
@@ -90,6 +92,7 @@ export default function FoliaLyricsStage({
   const lastContentSigRef = useRef('');
   const lastModeRef = useRef(resolvedMode);
   const lastBgRef = useRef(resolvedBg);
+  const lastScaleRef = useRef(resolvedFontScale);
   const crashDatesRef = useRef([]);
   const followUpTimersRef = useRef([]);
   const hudTimerRef = useRef(null);
@@ -126,6 +129,7 @@ export default function FoliaLyricsStage({
     isMobile,
     resolvedMode,
     resolvedBg,
+    resolvedFontScale,
     customFontUrl,
     customFontFamily,
     onSeek,
@@ -266,6 +270,7 @@ export default function FoliaLyricsStage({
       staticMode,
       lowPower: effLowPower,
       isDaylight: false,
+      lyricsFontScale: resolvedFontScale,
       playing: Boolean(isPlaying && isVisible && !staticMode),
       time: liveSec,
       rate: Math.max(0.25, Number(playbackRate) || 1),
@@ -288,6 +293,7 @@ export default function FoliaLyricsStage({
     powerSaveMode,
     resolvedBg,
     resolvedCoverUrl,
+    resolvedFontScale,
     resolvedMode,
     showRomaji,
     showTranslation,
@@ -331,8 +337,10 @@ export default function FoliaLyricsStage({
         postToStage('setState', buildStatePayload());
         postToStage('setMode', latestRef.current.resolvedMode);
         postToStage('setBackgroundMode', latestRef.current.resolvedBg);
+        postToStage('setLyricsFontScale', latestRef.current.resolvedFontScale);
         lastModeRef.current = latestRef.current.resolvedMode;
         lastBgRef.current = latestRef.current.resolvedBg;
+        lastScaleRef.current = latestRef.current.resolvedFontScale;
         scheduleFollowUpPulses();
       } else if (type === 'requestSync') {
         pushClockSample(new Uint8Array(64));
@@ -436,6 +444,14 @@ export default function FoliaLyricsStage({
     postToStage('setBackgroundMode', resolvedBg);
     scheduleFollowUpPulses();
   }, [postToStage, resolvedBg, scheduleFollowUpPulses]);
+
+  // Lightweight hot-update for playback lyrics font scale (issue #9, zero stage remount)
+  useEffect(() => {
+    if (lastScaleRef.current === resolvedFontScale) return;
+    lastScaleRef.current = resolvedFontScale;
+    if (!readyRef.current) return;
+    postToStage('setLyricsFontScale', resolvedFontScale);
+  }, [postToStage, resolvedFontScale]);
 
   // 10 Hz audio clock + 6-band FFT anchor (3 Hz in static/low-power/TV)
   useEffect(() => {

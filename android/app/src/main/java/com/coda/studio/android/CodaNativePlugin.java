@@ -585,7 +585,7 @@ public class CodaNativePlugin extends Plugin {
 
     private synchronized TvCompanionServer ensureCompanionServer() {
         if (companionServer == null) {
-            companionServer = new TvCompanionServer((requestId, method, path, query, body) -> {
+            companionServer = new TvCompanionServer(getContext(), (requestId, method, path, query, body) -> {
                 JSObject ev = new JSObject();
                 ev.put("requestId", requestId);
                 ev.put("method", method);
@@ -604,7 +604,19 @@ public class CodaNativePlugin extends Plugin {
         Iterator<String> keys = src.keys();
         while (keys.hasNext()) {
             String k = keys.next();
-            out.put(k, src.opt(k));
+            Object v = src.opt(k);
+            if (v instanceof org.json.JSONArray) {
+                org.json.JSONArray arr = (org.json.JSONArray) v;
+                JSArray jsArr = new JSArray();
+                for (int i = 0; i < arr.length(); i++) {
+                    jsArr.put(arr.opt(i));
+                }
+                out.put(k, jsArr);
+            } else if (v instanceof org.json.JSONObject) {
+                out.put(k, toCapacitorObject((org.json.JSONObject) v));
+            } else {
+                out.put(k, v);
+            }
         }
         return out;
     }

@@ -58,6 +58,7 @@
   var pendingState = null;
   var pendingMode = null;
   var pendingBg = null;
+  var pendingScale = null;
   var pendingClock = null;
   var flushing = false;
 
@@ -89,6 +90,7 @@
       if (cmd === 'setState') pendingState = data;
       else if (cmd === 'setMode') pendingMode = data;
       else if (cmd === 'setBackgroundMode') pendingBg = data;
+      else if (cmd === 'setLyricsFontScale') pendingScale = data;
       else if (cmd === 'syncClock') pendingClock = data;
       scheduleFlush();
       return false;
@@ -98,6 +100,7 @@
       else if (cmd === 'syncClock' && typeof bridge.syncClock === 'function') bridge.syncClock(data);
       else if (cmd === 'setMode' && typeof bridge.setMode === 'function') bridge.setMode(data);
       else if (cmd === 'setBackgroundMode' && typeof bridge.setBackgroundMode === 'function') bridge.setBackgroundMode(data);
+      else if (cmd === 'setLyricsFontScale' && typeof bridge.setLyricsFontScale === 'function') bridge.setLyricsFontScale(data);
     } catch (err) {
       postToHost({ type: 'error', message: (err && err.message) || String(err) });
     }
@@ -117,10 +120,12 @@
         var s = pendingState; pendingState = null;
         var m = pendingMode; pendingMode = null;
         var b = pendingBg; pendingBg = null;
+        var sc = pendingScale; pendingScale = null;
         var c = pendingClock; pendingClock = null;
         if (s != null) applyCommand('setState', s);
         if (m != null) applyCommand('setMode', m);
         if (b != null) applyCommand('setBackgroundMode', b);
+        if (sc != null) applyCommand('setLyricsFontScale', sc);
         if (c != null) applyCommand('syncClock', c);
       } else if (tries > 200) {
         clearInterval(timer);

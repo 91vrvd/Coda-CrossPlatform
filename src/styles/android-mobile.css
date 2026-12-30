@@ -303,4 +303,21 @@ body.platform-mobile {
     justify-content: flex-start !important;
     scrollbar-width: none;
   }
+
+  /* Issue #9: Sensible phone portrait lyric scale (21px base * user --coda-lyric-scale) */
+  body.platform-android .lyric-main,
+  body.platform-mobile .lyric-main {
+    font-size: calc(21px * var(--coda-lyric-scale, 1));
+    line-height: 1.42;
+  }
+
+  body.platform-android .lyric-sub,
+  body.platform-mobile .lyric-sub {
+    font-size: calc(13.5px * var(--coda-lyric-scale, 1));
+  }
+
+  body.platform-android .lyric-line,
+  body.platform-mobile .lyric-line {
+    padding: 8px 10px;
+  }
 }

@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package com.coda.studio.android;
 
+import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.os.Build;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -22,11 +30,14 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -66,6 +77,19 @@ public class TvCompanionServer {
         void dispatch(String requestId, String method, String path, String query, String body);
     }
 
+    public static final class NetworkCandidate {
+        public final String interfaceName;
+        public final String ip;
+        public final boolean activeNetwork;
+
+        public NetworkCandidate(String interfaceName, String ip, boolean activeNetwork) {
+            this.interfaceName = interfaceName != null ? interfaceName.toLowerCase(Locale.US) : "";
+            this.ip = ip != null ? ip.trim() : "";
+            this.activeNetwork = activeNetwork;
+        }
+    }
+
+    private final Context appContext;
     private final RpcDispatcher dispatcher;
     private final ConcurrentHashMap<String, CompletableFuture<RpcResponse>> pending = new ConcurrentHashMap<>();
     private final SecureRandom random = new SecureRandom();
@@ -75,9 +99,15 @@ public class TvCompanionServer {
     private volatile int port = 0;
     private volatile String token = "";
     private volatile String lanIp = "127.0.0.1";
+    private volatile boolean hasLanIp = false;
     private volatile List<String> lanIps = Collections.emptyList();
 
     public TvCompanionServer(RpcDispatcher dispatcher) {
+        this(null, dispatcher);
+    }
+
+    public TvCompanionServer(Context appContext, RpcDispatcher dispatcher) {
+        this.appContext = appContext != null ? appContext.getApplicationContext() : null;
         this.dispatcher = dispatcher;
     }
 
@@ -89,19 +119,41 @@ public class TvCompanionServer {
         token = generateToken(6);
         refreshLanIps();
 
-        ServerSocket ss = new ServerSocket();
-        ss.setReuseAddress(true);
-        try {
-            ss.bind(new InetSocketAddress("0.0.0.0", preferredPort > 0 ? preferredPort : DEFAULT_PORT));
-        } catch (IOException bindErr) {
-            ss.bind(new InetSocketAddress("0.0.0.0", 0));
-        }
+        int basePort = preferredPort > 0 ? preferredPort : DEFAULT_PORT;
+        ServerSocket ss = bindServerSocket(basePort);
         serverSocket = ss;
         port = ss.getLocalPort();
         running = true;
         pool = Executors.newCachedThreadPool();
         pool.execute(this::acceptLoop);
         return getStatus();
+    }
+
+    private static ServerSocket bindServerSocket(int preferredPort) throws IOException {
+        IOException lastErr = null;
+        int attempts = preferredPort == DEFAULT_PORT ? 10 : 1;
+        for (int i = 0; i < attempts; i++) {
+            int candidate = preferredPort + i;
+            ServerSocket ss = new ServerSocket();
+            try {
+                ss.setReuseAddress(true);
+                // Bind wildcard address (dual-stack / all local interfaces) so Ethernet & Wi-Fi clients can always reach it.
+                ss.bind(new InetSocketAddress((InetAddress) null, candidate), 50);
+                return ss;
+            } catch (IOException err) {
+                lastErr = err;
+                try { ss.close(); } catch (IOException ignored) {}
+            }
+        }
+        ServerSocket fallback = new ServerSocket();
+        try {
+            fallback.setReuseAddress(true);
+            fallback.bind(new InetSocketAddress((InetAddress) null, 0), 50);
+            return fallback;
+        } catch (IOException err) {
+            try { fallback.close(); } catch (IOException ignored) {}
+            throw lastErr != null ? lastErr : err;
+        }
     }
 
     public synchronized void stop() {
@@ -131,22 +183,38 @@ public class TvCompanionServer {
         return true;
     }
 
+    int getBoundPort() {
+        return port;
+    }
+
+    String getActiveToken() {
+        return token;
+    }
+
+    boolean isServerRunning() {
+        return running;
+    }
+
     public JSONObject getStatus() {
         JSONObject obj = new JSONObject();
         try {
             obj.put("running", running);
             obj.put("port", port);
             obj.put("lanIp", lanIp);
+            obj.put("hasLanIp", hasLanIp);
             obj.put("token", token);
             String primaryUrl = running ? ("http://" + lanIp + ":" + port + "/?token=" + token) : "";
             obj.put("url", primaryUrl);
+            JSONArray ipsArr = new JSONArray();
             JSONArray urls = new JSONArray();
             if (running) {
                 for (String ip : lanIps) {
+                    ipsArr.put(ip);
                     urls.put("http://" + ip + ":" + port + "/?token=" + token);
                 }
                 if (urls.length() == 0) urls.put(primaryUrl);
             }
+            obj.put("lanIps", ipsArr);
             obj.put("urls", urls);
         } catch (Exception ignored) {}
         return obj;
@@ -215,8 +283,18 @@ public class TvCompanionServer {
                 return;
             }
 
-            if ("GET".equals(method) && ("/".equals(path) || "/index.html".equals(path))) {
-                sendResponse(out, 200, "text/html; charset=utf-8", buildWebUiHtml());
+            if (("GET".equals(method) || "HEAD".equals(method)) && ("/".equals(path) || "/index.html".equals(path))) {
+                sendResponse(out, 200, "text/html; charset=utf-8", "HEAD".equals(method) ? "" : buildWebUiHtml());
+                return;
+            }
+
+            if ("GET".equals(method) && "/favicon.ico".equals(path)) {
+                sendResponse(out, 204, "image/x-icon", "");
+                return;
+            }
+
+            if (("GET".equals(method) || "HEAD".equals(method)) && "/ping".equals(path)) {
+                sendResponse(out, 200, "application/json; charset=utf-8", "HEAD".equals(method) ? "" : "{\"ok\":true,\"service\":\"coda-tv-companion\"}");
                 return;
             }
 
@@ -372,6 +450,7 @@ public class TvCompanionServer {
         switch (status) {
             case 200: return "OK";
             case 201: return "Created";
+            case 204: return "No Content";
             case 400: return "Bad Request";
             case 401: return "Unauthorized";
             case 403: return "Forbidden";
@@ -416,9 +495,100 @@ public class TvCompanionServer {
         return sb.toString();
     }
 
+    static boolean isExcludedInterfaceName(String rawName) {
+        if (rawName == null || rawName.isEmpty()) return false;
+        String name = rawName.toLowerCase(Locale.US);
+        String[] blockedPrefixes = {
+                "lo", "p2p", "ap", "softap", "swlan", "rmnet", "ccmni", "tun", "tap",
+                "ppp", "utun", "wg", "docker", "veth", "br-", "virbr", "dummy",
+                "ipsec", "clat", "v4-", "sit", "ip6tnl", "gre"
+        };
+        for (String prefix : blockedPrefixes) {
+            if (name.startsWith(prefix)) return true;
+        }
+        return name.contains("p2p") || name.contains("tun") || name.contains("tap")
+                || name.contains("ppp") || name.contains("docker") || name.contains("dummy");
+    }
+
+    static boolean isExcludedLanIp(String ip) {
+        if (ip == null || ip.isEmpty()) return true;
+        // Loopback, link-local (APIPA), Android Wi-Fi Direct (192.168.49.x), Android tether/hotspot (192.168.43.x / 192.168.42.x)
+        return ip.startsWith("127.")
+                || ip.startsWith("169.254.")
+                || ip.startsWith("192.168.49.")
+                || ip.startsWith("192.168.43.")
+                || ip.startsWith("192.168.42.")
+                || "0.0.0.0".equals(ip);
+    }
+
+    static int scoreLanCandidate(NetworkCandidate c) {
+        int score = 0;
+        if (c.activeNetwork) score += 1000;
+        String name = c.interfaceName;
+        if (name.startsWith("eth") || name.startsWith("wlan") || name.startsWith("en")) score += 200;
+        if (c.ip.startsWith("192.168.")) score += 120;
+        else if (c.ip.startsWith("10.")) score += 90;
+        else if (c.ip.matches("^172\\.(1[6-9]|2[0-9]|3[0-1])\\..*")) score += 80;
+        else score += 20;
+        return score;
+    }
+
+    /**
+     * Pure, unit-testable LAN IP selector for Android TV devices that often expose
+     * Wi-Fi Direct (p2p0 / 192.168.49.1), hotspot (ap0 / 192.168.43.1), VPN (tun0),
+     * and cellular/virtual interfaces alongside real Ethernet/Wi-Fi.
+     */
+    public static List<String> selectOrderedLanIps(List<NetworkCandidate> candidates) {
+        if (candidates == null || candidates.isEmpty()) return Collections.emptyList();
+        List<NetworkCandidate> valid = new ArrayList<>();
+        for (NetworkCandidate c : candidates) {
+            if (c == null || isExcludedLanIp(c.ip)) continue;
+            if (!c.activeNetwork && isExcludedInterfaceName(c.interfaceName)) continue;
+            valid.add(c);
+        }
+        Collections.sort(valid, new Comparator<NetworkCandidate>() {
+            @Override
+            public int compare(NetworkCandidate a, NetworkCandidate b) {
+                return Integer.compare(scoreLanCandidate(b), scoreLanCandidate(a));
+            }
+        });
+        Set<String> deduped = new LinkedHashSet<>();
+        for (NetworkCandidate c : valid) {
+            deduped.add(c.ip);
+        }
+        return new ArrayList<>(deduped);
+    }
+
     private void refreshLanIps() {
-        List<String> preferred = new ArrayList<>();
-        List<String> others = new ArrayList<>();
+        List<NetworkCandidate> candidates = new ArrayList<>();
+        // 1. Prefer Android ConnectivityManager active Wi-Fi / Ethernet network (API 23+)
+        if (appContext != null) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    ConnectivityManager cm = (ConnectivityManager) appContext.getSystemService(Context.CONNECTIVITY_SERVICE);
+                    if (cm != null) {
+                        Network active = cm.getActiveNetwork();
+                        if (active != null) {
+                            NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+                            boolean isLanTransport = caps == null
+                                    || caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                                    || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET);
+                            LinkProperties lp = cm.getLinkProperties(active);
+                            if (isLanTransport && lp != null) {
+                                String ifName = lp.getInterfaceName() != null ? lp.getInterfaceName() : "";
+                                for (LinkAddress la : lp.getLinkAddresses()) {
+                                    InetAddress addr = la.getAddress();
+                                    if (addr instanceof Inet4Address && !addr.isLoopbackAddress() && !addr.isLinkLocalAddress()) {
+                                        candidates.add(new NetworkCandidate(ifName, addr.getHostAddress(), true));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        // 2. Enumerate active physical interfaces as secondary candidates / multi-NIC fallback
         try {
             Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
             while (ifaces != null && ifaces.hasMoreElements()) {
@@ -430,22 +600,16 @@ public class TvCompanionServer {
                     InetAddress addr = addrs.nextElement();
                     if (!(addr instanceof Inet4Address) || addr.isLoopbackAddress() || addr.isLinkLocalAddress()) continue;
                     String ip = addr.getHostAddress();
-                    if (ip == null || ip.isEmpty()) continue;
-                    boolean privateLan = ip.startsWith("192.168.") || ip.startsWith("10.")
-                            || ip.matches("^172\\.(1[6-9]|2[0-9]|3[0-1])\\..*");
-                    if (privateLan && !name.contains("tun") && !name.contains("tap") && !name.contains("ppp")) {
-                        preferred.add(ip);
-                    } else {
-                        others.add(ip);
+                    if (ip != null && !ip.isEmpty()) {
+                        candidates.add(new NetworkCandidate(name, ip, false));
                     }
                 }
             }
         } catch (Exception ignored) {}
-        List<String> combined = new ArrayList<>();
-        combined.addAll(preferred);
-        combined.addAll(others);
-        lanIps = combined;
-        lanIp = combined.isEmpty() ? "127.0.0.1" : combined.get(0);
+        List<String> ordered = selectOrderedLanIps(candidates);
+        lanIps = ordered;
+        hasLanIp = !ordered.isEmpty();
+        lanIp = ordered.isEmpty() ? "127.0.0.1" : ordered.get(0);
     }
 
     private static String buildWebUiHtml() {
@@ -456,26 +620,26 @@ public class TvCompanionServer {
                 + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no\">\n"
                 + "<title>Coda TV 手机遥控助手</title>\n"
                 + "<style>\n"
-                + ":root{--bg:#090b12;--card:rgba(255,255,255,.07);--border:rgba(255,255,255,.12);--text:#f5f7fb;--muted:#9aa3b5;--cyan:#38f2ff;--accent:#fa243c}\n"
+                + ":root{--bg:#0d0e14;--card:rgba(255,255,255,.065);--border:rgba(255,255,255,.11);--text:#f5f6fa;--muted:#9ea6b8;--cyan:#e5e7eb;--accent:#fa243c}\n"
                 + "*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}\n"
-                + "body{margin:0;background:radial-gradient(circle at top,#181c2e 0%,#090b12 60%);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Segoe UI',sans-serif;min-height:100vh;padding:14px 14px 86px}\n"
+                + "body{margin:0;background:radial-gradient(circle at top,#1c1e2a 0%,#0d0e14 62%);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Segoe UI',sans-serif;min-height:100vh;padding:14px 14px 86px}\n"
                 + ".hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}\n"
                 + ".brand{font-size:17px;font-weight:800;display:flex;align-items:center;gap:8px}\n"
-                + ".dot{width:8px;height:8px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan)}\n"
-                + ".pill{font-size:11.5px;padding:4px 10px;border-radius:99px;background:rgba(56,242,255,.14);color:var(--cyan);border:1px solid rgba(56,242,255,.35)}\n"
+                + ".dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px rgba(250,36,60,.7)}\n"
+                + ".pill{font-size:11.5px;padding:4px 11px;border-radius:99px;background:rgba(255,255,255,.1);color:#f5f6fa;border:1px solid rgba(255,255,255,.18)}\n"
                 + ".card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:14px;margin-bottom:12px;backdrop-filter:blur(16px)}\n"
                 + ".np{display:flex;gap:12px;align-items:center}\n"
                 + ".np img,.ph{width:60px;height:60px;border-radius:12px;object-fit:cover;background:#1c2233;flex-shrink:0;display:grid;place-items:center;font-size:24px}\n"
                 + ".np-t{font-size:15.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n"
                 + ".np-a{font-size:12.5px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n"
                 + ".ctrls{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}\n"
-                + "button,label.btn{border:1px solid var(--border);background:rgba(255,255,255,.09);color:var(--text);border-radius:12px;padding:10px 8px;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;text-align:center}\n"
+                + "button,label.btn{border:1px solid var(--border);background:rgba(255,255,255,.085);color:var(--text);border-radius:12px;padding:10px 8px;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;text-align:center}\n"
                 + "button.pri,label.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}\n"
-                + "button.cy{background:rgba(56,242,255,.16);border-color:rgba(56,242,255,.45);color:var(--cyan)}\n"
+                + "button.cy{background:rgba(255,255,255,.15);border-color:rgba(255,255,255,.28);color:#fff}\n"
                 + "button:active{transform:scale(.96)}\n"
                 + "input[type=text],input[type=url],select,textarea{width:100%;border:1px solid var(--border);background:rgba(0,0,0,.38);color:var(--text);border-radius:12px;padding:11px 12px;font-size:14px;outline:none}\n"
-                + "input:focus,textarea:focus,select:focus{border-color:var(--cyan)}\n"
-                + "input[type=range]{width:100%;accent-color:var(--cyan)}\n"
+                + "input:focus,textarea:focus,select:focus{border-color:rgba(255,255,255,.55)}\n"
+                + "input[type=range]{width:100%;accent-color:var(--accent)}\n"
                 + ".row{display:flex;gap:8px;align-items:center}\n"
                 + ".list{display:flex;flex-direction:column;gap:8px;margin-top:10px}\n"
                 + ".item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07)}\n"
@@ -492,15 +656,16 @@ public class TvCompanionServer {
                 + ".chips button.on{background:rgba(250,36,60,.24);border-color:var(--accent);color:#fff}\n"
                 + ".tabs{position:fixed;left:10px;right:10px;bottom:10px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px;border-radius:18px;background:rgba(15,18,28,.95);border:1px solid var(--border);backdrop-filter:blur(18px)}\n"
                 + ".tab{border:none;background:transparent;color:var(--muted);padding:9px 4px;border-radius:12px;font-size:11.5px;font-weight:700;flex-direction:column}\n"
-                + ".tab.on{background:rgba(56,242,255,.16);color:var(--cyan)}\n"
+                + ".tab.on{background:rgba(250,36,60,.2);color:#fff}\n"
                 + ".pane{display:none}.pane.on{display:block}\n"
-                + ".toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#111726;border:1px solid var(--cyan);color:#fff;padding:9px 16px;border-radius:99px;font-size:13px;z-index:999;display:none;box-shadow:0 8px 28px rgba(0,0,0,.5)}\n"
+                + ".toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#171a24;border:1px solid rgba(255,255,255,.26);color:#fff;padding:9px 16px;border-radius:99px;font-size:13px;z-index:999;display:none;box-shadow:0 8px 28px rgba(0,0,0,.5)}\n"
                 + ".toast.on{display:block}\n"
                 + ".hide{display:none}\n"
                 + "</style>\n"
                 + "</head>\n"
                 + "<body>\n"
                 + "<div class=\"hdr\"><div class=\"brand\"><span class=\"dot\"></span>Coda TV 手机助手</div><span id=\"statusPill\" class=\"pill\">连接中…</span></div>\n"
+                + "<div id=\"tokenBanner\" class=\"card hide\"><div class=\"sec\">手动输入电视屏幕上的 6 位配对令牌</div><div class=\"row\"><input id=\"manualToken\" type=\"text\" maxlength=\"12\" placeholder=\"例如 AB3K9P\"><button class=\"pri\" style=\"flex-shrink:0\" onclick=\"applyManualToken()\">连接</button></div></div>\n"
                 + "<div id=\"toast\" class=\"toast\"></div>\n"
                 + "<div id=\"pane-input\" class=\"pane on\">\n"
                 + "  <div class=\"card\">\n"
@@ -589,11 +754,13 @@ public class TvCompanionServer {
                 + "  <button class=\"tab\" data-tab=\"acct\" onclick=\"sw('acct')\">👤<span>账号登录</span></button>\n"
                 + "</div>\n"
                 + "<script>\n"
-                + "const TOKEN=new URLSearchParams(location.search).get('token')||'';\n"
+                + "let TOKEN=(new URLSearchParams(location.search).get('token')||localStorage.getItem('coda_tv_token')||'').trim().toUpperCase();\n"
+                + "if(TOKEN){try{localStorage.setItem('coda_tv_token',TOKEN)}catch{}}else{document.getElementById('tokenBanner').classList.remove('hide')}\n"
+                + "function applyManualToken(){const v=(document.getElementById('manualToken').value||'').trim().toUpperCase();if(!v)return tip('请输入电视屏幕上的 6 位配对令牌');TOKEN=v;try{localStorage.setItem('coda_tv_token',TOKEN)}catch{};document.getElementById('tokenBanner').classList.add('hide');refresh();refreshInputCtx();}\n"
                 + "const esc=s=>String(s==null?'':s).replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));\n"
                 + "let toastTimer;\n"
                 + "function tip(m){const el=document.getElementById('toast');el.textContent=m;el.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('on'),2600)}\n"
-                + "async function api(path,opt={}){const headers=Object.assign({'X-Coda-Token':TOKEN},opt.headers||{});if(opt.body&&typeof opt.body==='object'){headers['Content-Type']='application/json';opt.body=JSON.stringify(opt.body)}const r=await fetch(path,{method:opt.method||'GET',headers,body:opt.body});const t=await r.text();let j={};try{j=JSON.parse(t)}catch{j={ok:r.ok,raw:t}}if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j}\n"
+                + "async function api(path,opt={}){const headers=Object.assign({'X-Coda-Token':TOKEN},opt.headers||{});if(opt.body&&typeof opt.body==='object'){headers['Content-Type']='application/json';opt.body=JSON.stringify(opt.body)}const r=await fetch(path,{method:opt.method||'GET',headers,body:opt.body});const t=await r.text();let j={};try{j=JSON.parse(t)}catch{j={ok:r.ok,raw:t}}if(r.status===401){document.getElementById('tokenBanner').classList.remove('hide')}if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j}\n"
                 + "function sw(id){document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='pane-'+id));document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));if(id==='set')loadAddons();if(id==='play')loadFolia();if(id==='acct')loadAccounts()}\n"
                 + "async function rkey(key){try{await api('/api/remote-key',{method:'POST',body:{key}});setTimeout(refreshInputCtx,250)}catch(e){tip(e.message)}}\n"
                 + "async function refreshInputCtx(){try{const c=await api('/api/input-context');document.getElementById('inputLabel').textContent=c.active?('电视输入框：'+c.label):'远程手机键盘（发送或直传电视）'}catch{}}\n"

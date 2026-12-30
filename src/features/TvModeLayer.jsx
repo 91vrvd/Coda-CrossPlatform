@@ -38,7 +38,6 @@ export default function TvModeLayer() {
   const [inputPanelLabel, setInputPanelLabel] = useState('搜索或输入内容');
   const lastBackAtRef = useRef(0);
   const activeLyricRef = useRef(null);
-  const beaconSettleRef = useRef(0);
 
   const currentTrack = useCodaStore((s) => s.currentTrack);
   const isPlaying = useCodaStore((s) => s.isPlaying);
@@ -46,6 +45,7 @@ export default function TvModeLayer() {
   const duration = useCodaStore((s) => s.duration) || 0;
   const lyrics = useCodaStore((s) => s.lyrics);
   const lyricOffsetMs = useCodaStore((s) => s.lyricOffsetMs) || 0;
+  const lyricsFontScale = useCodaStore((s) => s.lyricsFontScale) || 1;
   const playMode = useCodaStore((s) => s.playMode) || 'loop';
   const activeTab = useCodaStore((s) => s.activeTab);
   const nowPlayingOpen = useCodaStore((s) => s.nowPlayingOpen);
@@ -62,8 +62,17 @@ export default function TvModeLayer() {
   const powerSaveMode = useCodaStore((s) => s.powerSaveMode);
   const toast = useCodaStore((s) => s.toast);
 
-  const [companionState, setCompanionState] = useState({ running: false, url: '', token: '', qr: '', error: '', loading: false });
-  const [beaconRect, setBeaconRect] = useState(null);
+  const [companionState, setCompanionState] = useState({
+    running: false,
+    url: '',
+    urls: [],
+    selectedIndex: 0,
+    hasLanIp: true,
+    token: '',
+    qr: '',
+    error: '',
+    loading: false,
+  });
 
   const isTv = platform.isTv;
 
@@ -155,29 +164,48 @@ export default function TvModeLayer() {
   const startCompanion = useCallback(async () => {
     const api = typeof window !== 'undefined' ? window.codaAPI : null;
     if (!api?.startTvCompanion) {
-      setCompanionState({ running: false, url: '', token: '', qr: '', loading: false, error: '当前环境未启用扫码服务（请在 Android TV 真机上打开）' });
+      setCompanionState({
+        running: false,
+        url: '',
+        urls: [],
+        selectedIndex: 0,
+        hasLanIp: false,
+        token: '',
+        qr: '',
+        loading: false,
+        error: '当前环境未启用扫码服务（请在 Android TV 真机上打开）',
+      });
       return;
     }
     setCompanionState((prev) => ({ ...prev, loading: true, error: '' }));
     try {
       const status = await api.startTvCompanion();
       if (status?.running && status?.url) {
+        const urls = Array.isArray(status.urls) && status.urls.length > 0 ? status.urls : [status.url];
+        const primaryUrl = urls[0] || status.url;
+        const hasLanIp = status.hasLanIp !== false && !/^https?:\/\/127\.0\.0\.1[:/]/i.test(primaryUrl);
         let qr = '';
-        if (api.qrDataUrl) {
-          try { qr = await api.qrDataUrl(status.url); } catch { /* ignore */ }
+        if (hasLanIp && api.qrDataUrl) {
+          try { qr = await api.qrDataUrl(primaryUrl); } catch { /* ignore */ }
         }
         setCompanionState({
           running: true,
-          url: status.url,
+          url: primaryUrl,
+          urls,
+          selectedIndex: 0,
+          hasLanIp,
           token: status.token || '',
           qr,
           loading: false,
-          error: '',
+          error: hasLanIp ? '' : '未检测到电视局域网 IP（仅识别到本机 127.0.0.1），请确认电视已连入路由器 Wi-Fi 或网线，并关闭热点/AP 隔离。',
         });
       } else {
         setCompanionState({
           running: false,
           url: '',
+          urls: [],
+          selectedIndex: 0,
+          hasLanIp: false,
           token: '',
           qr: '',
           loading: false,
@@ -188,6 +216,9 @@ export default function TvModeLayer() {
       setCompanionState({
         running: false,
         url: '',
+        urls: [],
+        selectedIndex: 0,
+        hasLanIp: false,
         token: '',
         qr: '',
         loading: false,
@@ -195,6 +226,16 @@ export default function TvModeLayer() {
       });
     }
   }, []);
+
+  const selectCompanionUrl = useCallback(async (idx) => {
+    const targetUrl = companionState.urls[idx];
+    if (!targetUrl) return;
+    let qr = '';
+    if (window.codaAPI?.qrDataUrl) {
+      try { qr = await window.codaAPI.qrDataUrl(targetUrl); } catch { /* ignore */ }
+    }
+    setCompanionState((prev) => ({ ...prev, url: targetUrl, selectedIndex: idx, qr }));
+  }, [companionState.urls]);
 
   useEffect(() => {
     if (isTv && (setupOpen || inputPanelOpen)) {
@@ -333,46 +374,6 @@ export default function TvModeLayer() {
     return () => { handle?.remove?.(); };
   }, [isTv, platform.isAndroid, handleBackAction]);
 
-  // Track active .coda-tv-focused element with unclipped floating electric-cyan Focus Beacon
-  useEffect(() => {
-    if (!isTv) { setBeaconRect(null); return undefined; }
-    let rafId = 0;
-    const measure = () => {
-      const el = getTvFocusedElement();
-      if (!el || !document.contains(el)) { setBeaconRect(null); return; }
-      const r = el.getBoundingClientRect();
-      if (r.width < 6 || r.height < 6) { setBeaconRect(null); return; }
-      const pad = 4;
-      setBeaconRect({
-        left: Math.max(2, r.left - pad),
-        top: Math.max(2, r.top - pad),
-        width: Math.min(window.innerWidth - 4, r.width + pad * 2),
-        height: Math.min(window.innerHeight - 4, r.height + pad * 2),
-      });
-    };
-    const settleLoop = () => {
-      measure();
-      if (performance.now() < beaconSettleRef.current) rafId = requestAnimationFrame(settleLoop);
-      else rafId = 0;
-    };
-    const kick = () => {
-      beaconSettleRef.current = performance.now() + 420;
-      if (!rafId) rafId = requestAnimationFrame(settleLoop);
-    };
-    kick();
-    window.addEventListener('coda:tv-focus-change', kick);
-    window.addEventListener('focusin', kick, true);
-    window.addEventListener('scroll', kick, true);
-    window.addEventListener('resize', kick);
-    return () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      window.removeEventListener('coda:tv-focus-change', kick);
-      window.removeEventListener('focusin', kick, true);
-      window.removeEventListener('scroll', kick, true);
-      window.removeEventListener('resize', kick);
-    };
-  }, [isTv, activeTab, nowPlayingOpen, stageOpen, setupOpen, inputPanelOpen]);
-
   // Restore focus cleanly when routes / overlays / modals mount
   useEffect(() => {
     if (!isTv) return undefined;
@@ -506,6 +507,7 @@ export default function TvModeLayer() {
               stageMode={foliaStageMode}
               backgroundMode={foliaBackgroundMode}
               immersiveAutoHideSec={foliaHideSec}
+              lyricsFontScale={lyricsFontScale}
               isVisible={stageOpen && !setupOpen && !inputPanelOpen}
               onStageModeChange={setFoliaStageMode}
               onBackgroundModeChange={setFoliaBackgroundMode}
@@ -637,10 +639,31 @@ export default function TvModeLayer() {
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ fontSize: 17, fontWeight: 800 }}>
-                  {companionState.running ? '🟢 等待手机扫码输入' : '⚪ 服务未就绪'}
+                  {companionState.running && companionState.hasLanIp
+                    ? '🟢 等待手机扫码输入'
+                    : companionState.running
+                      ? '🟠 未检测到局域网 IP'
+                      : '⚪ 服务未就绪'}
                 </div>
                 {companionState.token ? (
                   <div className="coda-tv-qr-url">配对码：{companionState.token} · {companionState.url}</div>
+                ) : null}
+                {companionState.urls.length > 1 ? (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {companionState.urls.map((u, idx) => (
+                      <button
+                        key={u}
+                        type="button"
+                        className={`coda-tv-ctrl-btn sm ${idx === companionState.selectedIndex ? 'primary' : ''}`}
+                        onClick={() => void selectCompanionUrl(idx)}
+                      >
+                        {u.replace(/^https?:\/\//i, '').replace(/\/.*$/, '')}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {companionState.error ? (
+                  <div style={{ fontSize: 13.5, color: '#fbbf24', lineHeight: 1.5 }}>{companionState.error}</div>
                 ) : null}
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                   <button
@@ -698,27 +721,49 @@ export default function TvModeLayer() {
               </div>
               <div>
                 <div style={{ fontSize: 18, fontWeight: 800, color: '#ffffff' }}>
-                  {companionState.running ? '🟢 局域网扫码服务运行中' : '⚪ 局域网扫码服务未就绪'}
+                  {companionState.running && companionState.hasLanIp
+                    ? '🟢 局域网扫码服务运行中'
+                    : companionState.running
+                      ? '🟠 未检测到局域网 IP（请检查电视网络）'
+                      : '⚪ 局域网扫码服务未就绪'}
                 </div>
-                {companionState.url ? (
+                {companionState.url && companionState.hasLanIp ? (
                   <div className="coda-tv-qr-url">{companionState.url}</div>
                 ) : (
-                  <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.72)', margin: '8px 0 12px' }}>
+                  <div style={{ fontSize: 14, color: companionState.running ? '#fbbf24' : 'rgba(255,255,255,0.72)', margin: '8px 0 12px', lineHeight: 1.5 }}>
                     {companionState.error || '点击重试启动手机扫码助手，或使用下方局域网同步与备份恢复。'}
                   </div>
                 )}
+                {companionState.urls.length > 1 ? (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
+                    <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.68)' }}>切换网卡：</span>
+                    {companionState.urls.map((u, idx) => (
+                      <button
+                        key={u}
+                        type="button"
+                        className={`coda-tv-ctrl-btn sm ${idx === companionState.selectedIndex ? 'primary' : ''}`}
+                        onClick={() => void selectCompanionUrl(idx)}
+                      >
+                        {u.replace(/^https?:\/\//i, '').replace(/\/.*$/, '')}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                   {companionState.token ? (
-                    <span className="coda-tv-chip" style={{ borderColor: 'rgba(56,242,255,0.45)', background: 'rgba(56,242,255,0.14)', color: '#aef9ff' }}>
+                    <span className="coda-tv-chip">
                       令牌：{companionState.token}
                     </span>
                   ) : null}
-                  {companionState.url ? (
+                  {companionState.url && companionState.hasLanIp ? (
                     <button type="button" className="coda-tv-ctrl-btn sm" onClick={() => { window.codaAPI?.copyText?.(companionState.url); toast?.('已复制网址'); }}>
                       复制网址
                     </button>
                   ) : null}
                   <button type="button" className="coda-tv-ctrl-btn sm" onClick={() => void startCompanion()}>刷新 / 重试</button>
+                </div>
+                <div style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.58)', marginTop: 10, lineHeight: 1.5 }}>
+                  提示：请确认手机与电视连接同一个路由器 Wi-Fi（未开启访客网络/AP 隔离）；若电视同时接了网线和 Wi-Fi，可切换上方备选网卡地址。
                 </div>
               </div>
             </div>
@@ -741,24 +786,6 @@ export default function TvModeLayer() {
               </button>
             </div>
           </div>
-        </div>
-      ) : null}
-
-      {/* Unclipped floating high-contrast Apple TV Focus Beacon */}
-      {beaconRect ? (
-        <div
-          className="coda-tv-beacon"
-          aria-hidden="true"
-          style={{
-            width: beaconRect.width,
-            height: beaconRect.height,
-            transform: `translate3d(${beaconRect.left}px, ${beaconRect.top}px, 0)`,
-          }}
-        >
-          <span className="coda-tv-beacon-corner tl" />
-          <span className="coda-tv-beacon-corner tr" />
-          <span className="coda-tv-beacon-corner bl" />
-          <span className="coda-tv-beacon-corner br" />
         </div>
       ) : null}
     </>

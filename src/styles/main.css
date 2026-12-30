@@ -1132,13 +1132,13 @@
   background: var(--tile);
 }
 .mac-lyric-panel .lyric-main {
-  font-size: 20px;
+  font-size: calc(20px * var(--coda-lyric-scale, 1));
   line-height: 1.42;
 }
 .mac-lyric-panel .lyric-sub {
   color: inherit;
   opacity: .84;
-  font-size: 14px;
+  font-size: calc(14px * var(--coda-lyric-scale, 1));
 }
 .mac-lyric-panel .lyric-word-smooth {
   background-image:
@@ -5103,7 +5103,7 @@ input[type=range].coda-slider::-webkit-slider-thumb {
   transform: scale(1.03);
 }
 .lyric-main {
-  font-size: 27px;
+  font-size: calc(27px * var(--coda-lyric-scale, 1));
   font-weight: 800;
   line-height: 1.38;
   letter-spacing: -.3px;
@@ -5129,7 +5129,7 @@ input[type=range].coda-slider::-webkit-slider-thumb {
   will-change: transform, text-shadow;
 }
 .lyric-sub {
-  font-size: 15px;
+  font-size: calc(15px * var(--coda-lyric-scale, 1));
   font-weight: 500;
   color: #ffffffb3;
   margin-top: 5px;

@@ -39,7 +39,8 @@ body.platform-tv .floating-player {
 
 body.platform-tv .card-grid {
   grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)) !important;
-  gap: 20px !important;
+  gap: 22px !important;
+  padding: 6px !important;
 }
 
 body.platform-tv .track-row,
@@ -105,6 +106,7 @@ body.platform-tv .coda-settings-layout {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  padding: 4px;
 }
 
 .coda-tv-rail-btn {
@@ -194,16 +196,17 @@ body.platform-tv .coda-tv-rail {
   -webkit-backdrop-filter: none !important;
 }
 
-/* High-contrast focus ring paired with unclipped floating Focus Beacon */
+/* Refined Apple TV / myMusic-style element-native focus rings (replaces bulky neon-cyan crosshair beacon) */
 body.platform-tv .coda-tv-focused,
 body.platform-tv :focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.94) !important;
-  outline-offset: -2px !important;
-  box-shadow: inset 0 0 0 2px rgba(56, 242, 255, 0.85), 0 10px 26px rgba(0, 0, 0, 0.45) !important;
-  border-radius: 12px;
+  outline: none !important;
+  box-shadow:
+    0 0 0 2.5px rgba(255, 255, 255, 0.94),
+    0 12px 30px rgba(0, 0, 0, 0.42),
+    0 0 18px rgba(255, 255, 255, 0.16) !important;
   position: relative;
   z-index: 25;
-  transition: transform 0.14s ease, box-shadow 0.14s ease;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, background-color 0.18s ease;
 }
 
 body.platform-tv button.coda-tv-focused,
@@ -211,52 +214,41 @@ body.platform-tv .media-card.coda-tv-focused,
 body.platform-tv .hero-card.coda-tv-focused,
 body.platform-tv .coda-tv-setup-option.coda-tv-focused,
 body.platform-tv .folia-mode-card.coda-tv-focused {
-  transform: scale(1.03);
+  transform: scale(1.035);
 }
 
-/* Unclipped floating electric cyan / white Focus Beacon */
-.coda-tv-beacon {
-  position: fixed;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-  z-index: 99999;
-  border-radius: 14px;
-  border: 2.5px solid #38f2ff;
+/* Clean frosted highlight for list rows & navigation items without jerky scale distortion */
+body.platform-tv .track-row.coda-tv-focused,
+body.platform-tv .coda-tv-rail-btn.coda-tv-focused,
+body.platform-tv .coda-settings-nav-item.coda-tv-focused,
+body.platform-tv .action-sheet-row.coda-tv-focused,
+body.platform-tv .coda-tv-lyric-line.coda-tv-focused {
+  transform: none;
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
   box-shadow:
-    0 0 0 2px rgba(255, 255, 255, 0.92),
-    0 0 18px rgba(56, 242, 255, 0.65),
-    0 0 34px rgba(56, 242, 255, 0.35);
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), width 0.16s cubic-bezier(0.22, 1, 0.36, 1), height 0.16s cubic-bezier(0.22, 1, 0.36, 1);
-  animation: codaTvBeaconPulse 1.8s ease-in-out infinite;
-  will-change: transform, width, height;
+    0 0 0 2px rgba(255, 255, 255, 0.9),
+    0 8px 20px rgba(0, 0, 0, 0.32) !important;
 }
 
-.coda-tv-beacon-corner {
+body.platform-tv .coda-tv-rail-btn.coda-tv-focused::before {
+  content: '';
   position: absolute;
-  width: 14px;
-  height: 14px;
-  border-color: #ffffff;
-  border-style: solid;
-  border-width: 0;
-}
-
-.coda-tv-beacon-corner.tl { top: -4px; left: -4px; border-top-width: 4px; border-left-width: 4px; border-top-left-radius: 6px; }
-.coda-tv-beacon-corner.tr { top: -4px; right: -4px; border-top-width: 4px; border-right-width: 4px; border-top-right-radius: 6px; }
-.coda-tv-beacon-corner.bl { bottom: -4px; left: -4px; border-bottom-width: 4px; border-left-width: 4px; border-bottom-left-radius: 6px; }
-.coda-tv-beacon-corner.br { bottom: -4px; right: -4px; border-bottom-width: 4px; border-right-width: 4px; border-bottom-right-radius: 6px; }
-
-@keyframes codaTvBeaconPulse {
-  0%, 100% { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.92), 0 0 16px rgba(56, 242, 255, 0.58), 0 0 28px rgba(56, 242, 255, 0.28); }
-  50% { box-shadow: 0 0 0 2px #ffffff, 0 0 24px rgba(56, 242, 255, 0.9), 0 0 42px rgba(56, 242, 255, 0.45); }
+  left: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3.5px;
+  height: 20px;
+  border-radius: 999px;
+  background: #fa243c;
 }
 
 .coda-tv-chip {
   height: 36px;
   padding: 0 14px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.1);
   color: #f5f5f7;
   font-size: 13.5px;
   font-weight: 600;
@@ -271,8 +263,8 @@ body.platform-tv .folia-mode-card.coda-tv-focused {
   align-items: center;
   padding: 20px;
   border-radius: 20px;
-  background: rgba(56, 242, 255, 0.06);
-  border: 1px solid rgba(56, 242, 255, 0.28);
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   margin-bottom: 18px;
 }
 
@@ -300,7 +292,7 @@ body.platform-tv .folia-mode-card.coda-tv-focused {
 .coda-tv-qr-url {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 14px;
-  color: #38f2ff;
+  color: #f8fafc;
   word-break: break-all;
   margin: 8px 0 12px;
 }
@@ -501,8 +493,8 @@ body.platform-tv .folia-mode-card.coda-tv-focused {
   transform-origin: left center;
 }
 
-.coda-tv-lyric-main { font-size: clamp(22px, 2.2vw, 32px); font-weight: 700; line-height: 1.38; }
-.coda-tv-lyric-sub { margin-top: 4px; font-size: clamp(15px, 1.35vw, 20px); color: rgba(255, 255, 255, 0.68); }
+.coda-tv-lyric-main { font-size: calc(clamp(22px, 2.2vw, 32px) * var(--coda-lyric-scale, 1)); font-weight: 700; line-height: 1.38; }
+.coda-tv-lyric-sub { margin-top: 4px; font-size: calc(clamp(15px, 1.35vw, 20px) * var(--coda-lyric-scale, 1)); color: rgba(255, 255, 255, 0.68); }
 .coda-tv-remote-hints { position: relative; z-index: 2; text-align: center; font-size: 14px; color: rgba(255, 255, 255, 0.6); padding-top: 12px; }
 
 /* ---- Modals: Phone Setup & myMusic-inspired Input QR Panel ---- */
