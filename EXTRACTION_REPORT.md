@@ -9,14 +9,14 @@
 
 | 目录 / 文件 | 数量 / 行数 | 源码状态 | 说明 |
 | --- | --- | --- | --- |
-| `dist-electron/*.js` | 25 文件 / ~12,068 行 | **完整可读（未混淆、带注释）** | TypeScript 编译后的 CommonJS 模块，已合并 `app.asar.unpacked` 中的 `audioMeta.js` 与 `localScannerWorker.js`，全部通过 `node --check` |
-| `dist/studio-dsp-processor.js` | 417 行 | **完整可读（未混淆、带注释）** | AudioWorklet 实时母带级 DSP（WSOLA 独立变调、电子管谐波、3D 双耳、8D 环绕、影院全景声、-1.5 dBFS 真峰值限幅） |
-| `dist/youtube-player.js` + `dist/*.html` | 5 文件 / ~323 行 | **完整可读** | 主页面、桌面歌词页、YouTube 播放器与画中画窗口 |
+| `dist-electron/*.js` | 25 文件 / ~12,068 行 | 完整可读（未混淆、带注释） | TypeScript 编译后的 CommonJS 模块，已合并 `app.asar.unpacked` 中的 `audioMeta.js` 与 `localScannerWorker.js`，全部通过 `node --check` |
+| `dist/studio-dsp-processor.js` | 417 行 | 完整可读（未混淆、带注释） | AudioWorklet 实时母带级 DSP（WSOLA 独立变调、电子管谐波、3D 双耳、8D 环绕、影院全景声、-1.5 dBFS 真峰值限幅） |
+| `dist/youtube-player.js` + `dist/*.html` | 5 文件 / ~323 行 | 完整可读 | 主页面、桌面歌词页、YouTube 播放器与画中画窗口 |
 | `dist/icons/` + `dist/icon.png` | 49 文件 | 原始静态资源 | 场景模式图标与应用图标 |
-| `dist/assets/*` | 4 文件 | **Vite 生产构建产物（已压缩，无 `.map`）** | React 19.3.1 + lucide-react + CSS，保留原样可直接用 Electron 启动运行 |
-| `readable-renderer/*` | 3 文件 / ~14,598 行 | **esbuild AST 格式化可读副本** | `main.readable.js` (7,838 行)、`desktopLyrics.readable.js` (99 行)、`main.readable.css` (6,661 行)，方便审计、二开与还原 `src/` TSX |
+| `dist/assets/*` | 4 文件 | Vite 生产构建产物（已压缩，无 `.map`） | React 19.3.1 + lucide-react + CSS，保留原样可直接用 Electron 启动运行 |
+| `readable-renderer/*` | 3 文件 / ~14,598 行 | esbuild AST 格式化可读副本 | `main.readable.js` (7,838 行)、`desktopLyrics.readable.js` (99 行)、`main.readable.css` (6,661 行)，方便审计、二开与还原 `src/` TSX |
 
-**运行时依赖极轻**：零 C++ 原生编译模块（`libraryDb.js` 直接用 Node 24 内置 `node:sqlite`，并带 JSON 回退），`package.json` 仅依赖 `adm-zip` 与 `qrcode` 两个纯 JS 包。
+运行时依赖较少：零 C++ 原生编译模块（`libraryDb.js` 直接用 Node 24 内置 `node:sqlite`，并带 JSON 回退），`package.json` 仅依赖 `adm-zip` 与 `qrcode` 两个纯 JS 包。
 
 ---
 
@@ -41,22 +41,22 @@
 | 模块 | 行数 | 职责 | 跨平台 / Android 复用度 |
 | --- | ---: | --- | --- |
 | `main.js` | 2,520 | Electron 主进程、窗口/托盘/全屏、103 个 `trustedIpc` 通道 | 桌面壳层（仅 Win/Mac/Linux） |
-| `pluginHost.js` | 1,609 | Coda Plugin SDK v1 宿主运行时（兼容 `.codaplugin`） | **极高**（核心逻辑可迁至 Android JS 引擎/QuickJS 或 Capacitor） |
-| `audioProxy.js` | 970 | 本地 HTTP 音频代理、流探针、Magic-Byte MIME 识别、区间播放缓存 | **极高**（协议/缓存策略可直接复用） |
-| `audioMeta.js` | 950 | 纯 JS 音频标签读写、音质推断、局部哈希、外挂歌词读取 | **极高**（纯 JS 零原生依赖） |
-| `lxRuntime.js` + `lxRepository.js` | 1,129 | LX 2.0 自定义音源运行时、测速排序、防低码率抢跑、仓库发现 | **极高** |
-| `storage.js` | 816 | 本地持久化（曲库、账号、设置、墓碑、历史、统计） | **高** |
-| `decrypt.js` | 623 | 本地加密音频/逐字歌词格式解析（QMC/KRC/LRCX/QRC/汽水 MP4） | **极高**（纯 JS） |
-| `recognition.js` | 573 | 8kHz 音频声纹生成与网易云听歌识曲 | **极高**（纯 JS） |
-| `lanSync.js` | 482 | 局域网一键同步（UDP 45873 发现 + HTTP REST + 内置 Web 控制台 + 墓碑） | **极高**（可直接打通 Win/Mac/iOS/Android 四端） |
-| `mvResolver.js` | 442 | 多平台高清 MV 解析（网易云/QQ/酷狗）+ 官方高潮段获取 | **极高**（纯 JS） |
+| `pluginHost.js` | 1,609 | Coda Plugin SDK v1 宿主运行时（兼容 `.codaplugin`） | 极高（核心逻辑可迁至 Android JS 引擎/QuickJS 或 Capacitor） |
+| `audioProxy.js` | 970 | 本地 HTTP 音频代理、流探针、Magic-Byte MIME 识别、区间播放缓存 | 极高（协议/缓存策略可直接复用） |
+| `audioMeta.js` | 950 | 纯 JS 音频标签读写、音质推断、局部哈希、外挂歌词读取 | 极高（纯 JS 零原生依赖） |
+| `lxRuntime.js` + `lxRepository.js` | 1,129 | LX 2.0 自定义音源运行时、测速排序、防低码率抢跑、仓库发现 | 极高 |
+| `storage.js` | 816 | 本地持久化（曲库、账号、设置、墓碑、历史、统计） | 高 |
+| `decrypt.js` | 623 | 本地加密音频/逐字歌词格式解析（QMC/KRC/LRCX/QRC/汽水 MP4） | 极高（纯 JS） |
+| `recognition.js` | 573 | 8kHz 音频声纹生成与网易云听歌识曲 | 极高（纯 JS） |
+| `lanSync.js` | 482 | 局域网一键同步（UDP 45873 发现 + HTTP REST + 内置 Web 控制台 + 墓碑） | 极高（可直接打通 Win/Mac/iOS/Android 四端） |
+| `mvResolver.js` | 442 | 多平台高清 MV 解析（网易云/QQ/酷狗）+ 官方高潮段获取 | 极高（纯 JS） |
 | `youtubePlayer.js` + `youtube*.js` | 678 | 官方 YouTube 隔离播放器与 16:9 置顶画中画 | 桌面专用（Android 用原生/WebView 方案） |
-| `libraryDb.js` | 386 | SQLite WAL 索引（`node:sqlite` + JSON 回退） | **高**（Schema 可直接复用至 Android SQLite/Room） |
-| `motionCoverCache.js` + `motionCover.js` | 222 | 动态封面缓存与计费网络保护策略 | **高** |
+| `libraryDb.js` | 386 | SQLite WAL 索引（`node:sqlite` + JSON 回退） | 高（Schema 可直接复用至 Android SQLite/Room） |
+| `motionCoverCache.js` + `motionCover.js` | 222 | 动态封面缓存与计费网络保护策略 | 高 |
 | `shortcutManager.js` + `shortcuts.js` | 265 | 16 项全局快捷键管理 | 桌面专用 |
 | `preload.js` | 184 | `window.codaAPI` 安全桥接（主窗口 vs 桌面歌词窗口权限隔离） | 接口契约可直接复用 |
-| `localScannerWorker.js` | 170 | Worker Thread 后台增量扫描本地音频目录 | **中**（逻辑可移植至 Android MediaStore） |
-| `trackMatch.js` | 59 | 跨平台曲目与音视频严格匹配评分 | **极高**（纯 JS） |
+| `localScannerWorker.js` | 170 | Worker Thread 后台增量扫描本地音频目录 | 中（逻辑可移植至 Android MediaStore） |
+| `trackMatch.js` | 59 | 跨平台曲目与音视频严格匹配评分 | 极高（纯 JS） |
 
 ---
 
@@ -71,7 +71,7 @@
 - 听歌识曲（网易云声纹）、本地音乐扫描与标签补写、动态封面、驾驶模式、27 项可搜索功能百科
 
 ### Windows 0.2.1 独有 / 可反向补给 Mac/iOS 的亮点
-1. **局域网一键配对同步（`lanSync.js`）**：UDP 45873 自动发现 + HTTP REST + 删除墓碑，天然适合做四端互通底座。
+1. **局域网一键配对同步（`lanSync.js`）**：UDP 45873 自动发现 + HTTP REST + 删除墓碑，适合作为四端互通底座。
 2. **透明无边框双行桌面歌词 + 锁穿透 + 16 项全局快捷键**。
 3. **跨平台歌单流转预览与断点续传**（ISRC / 歌名 / 歌手 / 版本 / 时长严格匹配）。
 4. **三套桌面排版切换**（桌面经典 / Mac 横屏经典 / Mac 横屏新版）。
@@ -87,8 +87,8 @@
 
 ## 5. 已完成的跨平台底座升级（v0.2.2 · Windows 10/11 + Android 8.0+）
 
-已按「放弃 Win 7、专注现代 Windows 10/11 + Android 全适配」完成统一源码库搭建：
-- **合规对齐**：统一为 `AGPL-3.0-or-later`（含 `LICENSE`、`COPYING`、`ThirdPartyNotices`），彻底剔除第三方音源脚本。
+已按「放弃 Win 7、专注 Windows 10/11 与 Android 适配」完成统一源码库搭建：
+- **合规对齐**：统一为 `AGPL-3.0-or-later`（含 `LICENSE`、`COPYING`、`ThirdPartyNotices`），已移除第三方音源脚本。
 - **标准 Vite + React 19 工程**：前端源码全部迁入 `src/`，不再依赖压缩产物，新增与 `91vrvd/Coda` 同源的 `announcement.json` 公告弹窗与更新检测。
 - **Android 8.0+ 全适配**：接入 Capacitor 6，新增移动端 5 Tab 底部栏、物理返回键处理、全量 `window.codaAPI` Android JS 桥接层（插件 SDK v1 / LX 2.0 / MV / 高潮 / TTML 歌词 / 局域网同步），以及 4 个原生 Java 类（`LocalAudioProxyServer`、`CodaMediaForegroundService`、`CodaNativePlugin`、`MainActivity`）。
 - **云端自动出包**：已配齐 `.github/workflows/build-windows.yml`（Win 10/11 NSIS + Portable）与 `.github/workflows/build-android.yml`（Android Debug + Release APK）。
