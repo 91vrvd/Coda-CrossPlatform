@@ -183,10 +183,20 @@ const codaBridge = {
     fetchLyrics: (track, preferredSource) => electron_1.ipcRenderer.invoke('lyrics:fetch', track, preferredSource),
     // Recognition
     recognizePCM8k: (pcmArray, durationSec) => electron_1.ipcRenderer.invoke('recognize:pcm8k', pcmArray, durationSec),
-    // Remote announcement, updater & safe external browser open
+    // Remote announcement, updater, 7obo Cinema & safe external browser open
     getFoliaStageUrl: () => electron_1.ipcRenderer.invoke('folia:getStageUrl'),
     fetchAnnouncement: () => electron_1.ipcRenderer.invoke('announcement:fetch'),
     checkAppUpdate: () => electron_1.ipcRenderer.invoke('updater:check'),
+    openCinema: (options) => electron_1.ipcRenderer.invoke('cinema:open', options),
+    closeCinema: () => electron_1.ipcRenderer.invoke('cinema:close'),
+    reloadCinema: () => electron_1.ipcRenderer.invoke('cinema:reload'),
+    clearCinemaData: () => electron_1.ipcRenderer.invoke('cinema:clearData'),
+    getCinemaStatus: () => electron_1.ipcRenderer.invoke('cinema:status'),
+    onCinemaEvent: (cb) => {
+        const fn = (_e, ev) => cb(ev);
+        electron_1.ipcRenderer.on('cinema:event', fn);
+        return () => electron_1.ipcRenderer.removeListener('cinema:event', fn);
+    },
     openExternal: (url) => electron_1.ipcRenderer.invoke('util:openExternal', url),
 };
 const { getDesktopLyricsBounds, setDesktopLyricsBounds, sendDesktopLyricsControl, onDesktopLyricsState, onDesktopLyricsLock, readFontDataUrl } = codaBridge;

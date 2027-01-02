@@ -105,7 +105,9 @@ function registerFoliaStageProtocol() {
 const youtube_1 = require("./youtube");
 const lxRepository_1 = require("./lxRepository");
 const youtubePlayer_1 = require("./youtubePlayer");
+const cinemaView_1 = require("./cinemaView");
 let youtubePlayer;
+let cinemaView;
 let mainWindow = null;
 let lyricsWindow = null;
 const LYRICS_TOP_CLIP = process.platform === 'win32' ? 48 : 0;
@@ -255,17 +257,20 @@ function createMainWindow() {
         notifyFullscreen();
     });
     youtubePlayer = new youtubePlayer_1.YouTubePlayer(mainWindow, storage);
+    cinemaView = new cinemaView_1.CinemaViewManager(mainWindow);
     mainWindow.once('ready-to-show', () => {
         mainWindow?.show();
     });
     mainWindow.on('close', (e) => {
         if (!isQuitting && tray) {
             e.preventDefault();
+            cinemaView?.close();
             mainWindow?.hide();
         }
     });
     mainWindow.on('closed', () => {
         youtubePlayer = undefined;
+        cinemaView = undefined;
         mainWindow = null;
     });
     electron_1.session.defaultSession.setPermissionRequestHandler((wc, permission, cb, details) => {
@@ -2640,6 +2645,26 @@ function registerIpcHandlers() {
             ? './folia-stage/coda-stage.html?obs=1&splash=0'
             : 'coda-folia://stage/coda-stage.html?obs=1&splash=0';
     });
+    // Online 7obo Cinema (https://vrvd.cc.cd/) top-level WebContentsView
+    trustedIpc.handle('cinema:open', (_e, options = {}) => {
+        if (!cinemaView) return { ok: false };
+        return cinemaView.open(options);
+    });
+    trustedIpc.handle('cinema:close', () => {
+        if (!cinemaView) return { ok: true };
+        return cinemaView.close();
+    });
+    trustedIpc.handle('cinema:reload', () => {
+        if (!cinemaView) return { ok: false };
+        return cinemaView.reload();
+    });
+    trustedIpc.handle('cinema:clearData', async () => {
+        if (!cinemaView) return { ok: true };
+        return await cinemaView.clearData();
+    });
+    trustedIpc.handle('cinema:status', () => {
+        return cinemaView ? cinemaView.getStatus() : { open: false, url: cinemaView_1.DEFAULT_CINEMA_URL };
+    });
 }
 async function bootstrap() {
     registerFoliaStageProtocol();
@@ -2697,7 +2722,7 @@ if (!electron_1.app.requestSingleInstanceLock())
     electron_1.app.quit();
 else {
     electron_1.app.on('second-instance', () => { mainWindow?.restore(); mainWindow?.show(); mainWindow?.focus(); });
-    electron_1.app.on('before-quit', () => { isQuitting = true; youtubePlayer?.close(); });
+    electron_1.app.on('before-quit', () => { isQuitting = true; cinemaView?.dispose(); youtubePlayer?.close(); });
     void electron_1.app.whenReady().then(bootstrap).catch((error) => {
         electron_1.dialog.showErrorBox('Coda Studio 启动失败', String(error?.message || error));
         electron_1.app.quit();

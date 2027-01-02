@@ -4,6 +4,11 @@ import React, { useEffect, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { useCodaStore } from '../legacy/codaApp.js';
 import { detectPlatform } from '../platform/detect.js';
+import {
+  CINEMA_PREF_CHANGED_EVENT,
+  isCinemaEntryEnabled,
+  openCodaCinema,
+} from './cinemaBridge.js';
 
 function NavIcon({ id }) {
   const props = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
@@ -32,6 +37,14 @@ function NavIcon({ id }) {
       </svg>
     );
   }
+  if (id === 'cinema') {
+    return (
+      <svg {...props}>
+        <rect x="2.5" y="4.5" width="19" height="15" rx="2.6" />
+        <polygon points="10,9 15.5,12 10,15" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
   return (
     <svg {...props}>
       <circle cx="12" cy="12" r="3" />
@@ -40,10 +53,11 @@ function NavIcon({ id }) {
   );
 }
 
-const TABS = [
+const BASE_TABS = [
   { id: 'home', label: '推荐' },
   { id: 'explore', label: '探索' },
   { id: 'library', label: '音乐库' },
+  { id: 'cinema', label: '影视' },
   { id: 'plugins', label: '设置' },
 ];
 
@@ -54,14 +68,18 @@ export default function MobileBottomNav() {
   const drivingModeOpen = useCodaStore((s) => s.drivingModeOpen);
   const mvOpen = useCodaStore((s) => s.mvOpen);
   const [isMobile, setIsMobile] = useState(() => detectPlatform().isMobile);
+  const [cinemaEnabled, setCinemaEnabled] = useState(() => isCinemaEntryEnabled());
 
   useEffect(() => {
     const onResize = () => setIsMobile(detectPlatform().isMobile);
+    const onCinemaPref = () => setCinemaEnabled(isCinemaEntryEnabled());
     window.addEventListener('resize', onResize);
     window.addEventListener('coda:tv-mode-changed', onResize);
+    window.addEventListener(CINEMA_PREF_CHANGED_EVENT, onCinemaPref);
     return () => {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('coda:tv-mode-changed', onResize);
+      window.removeEventListener(CINEMA_PREF_CHANGED_EVENT, onCinemaPref);
     };
   }, []);
 
@@ -99,9 +117,11 @@ export default function MobileBottomNav() {
 
   if (!isMobile || nowPlayingOpen || drivingModeOpen || mvOpen) return null;
 
+  const visibleTabs = cinemaEnabled ? BASE_TABS : BASE_TABS.filter((item) => item.id !== 'cinema');
+
   return (
     <nav className="coda-mobile-tabbar" aria-label="移动端主导航">
-      {TABS.map((item) => {
+      {visibleTabs.map((item) => {
         const active =
           activeTab === item.id ||
           (item.id === 'library' && ['liked', 'local', 'recent', 'cloud', 'playlist', 'album', 'artist'].includes(activeTab)) ||
@@ -111,7 +131,13 @@ export default function MobileBottomNav() {
             key={item.id}
             type="button"
             className={`coda-mobile-tab ${active ? 'active' : ''}`}
-            onClick={() => setTab?.(item.id)}
+            onClick={() => {
+              if (item.id === 'cinema') {
+                void openCodaCinema();
+              } else {
+                setTab?.(item.id);
+              }
+            }}
           >
             <span className="coda-mobile-tab-icon"><NavIcon id={item.id} /></span>
             <span className="coda-mobile-tab-label">{item.label}</span>

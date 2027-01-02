@@ -9,6 +9,7 @@ import ListenTogetherModal from './features/ListenTogetherModal.jsx';
 import AIAssistantModal from './features/AIAssistantModal.jsx';
 import PlaybackModeSheet from './features/PlaybackModeSheet.jsx';
 import QuickPlaylistSwitcherModal from './features/QuickPlaylistSwitcherModal.jsx';
+import CinemaHostOverlay from './features/CinemaHostOverlay.jsx';
 import { getPlaybackModeMeta } from './features/playbackModeEngine.js';
 import { detectPlatform, syncNativeDeviceProfile } from './platform/detect.js';
 
@@ -64,6 +65,7 @@ export default function AppRoot() {
       <QuickPlaylistSwitcherModal />
       <CrashReportModal appVersion={APP_VERSION} onToast={(msg) => toast?.(msg)} />
       <RemoteAnnouncementModal />
+      <CinemaHostOverlay />
     </CrashErrorBoundary>
   );
 }

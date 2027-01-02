@@ -10,7 +10,7 @@ const ANNOUNCEMENT_URLS = [
     'https://cdn.jsdelivr.net/gh/91vrvd/Coda@main/announcement.json',
     'https://raw.githubusercontent.com/91vrvd/Coda/main/announcement.json',
 ];
-const RELEASE_API_URL = 'https://api.github.com/repos/91vrvd/Coda/releases/latest';
+const RELEASE_API_URL = 'https://api.github.com/repos/91vrvd/Coda-CrossPlatform/releases/latest';
 
 function isSafeExternalUrl(rawUrl) {
     try {
@@ -83,7 +83,7 @@ async function checkLatestRelease(currentVersion = '0.2.2', githubToken = '') {
             tagName: tag,
             name: String(data?.name || tag),
             notes: String(data?.body || ''),
-            htmlUrl: isSafeExternalUrl(data?.html_url) ? data.html_url : 'https://github.com/91vrvd/Coda/releases',
+            htmlUrl: isSafeExternalUrl(data?.html_url) ? data.html_url : 'https://github.com/91vrvd/Coda-CrossPlatform/releases',
             publishedAt: String(data?.published_at || ''),
             hasUpdate: Boolean(latestVersion && compareVersions(latestVersion, currentVersion) > 0),
         };

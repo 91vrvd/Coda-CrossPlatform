@@ -7,7 +7,7 @@ const ANNOUNCEMENT_URLS = [
   'https://cdn.jsdelivr.net/gh/91vrvd/Coda@main/announcement.json',
   'https://raw.githubusercontent.com/91vrvd/Coda/main/announcement.json',
 ];
-const RELEASE_API_URL = 'https://api.github.com/repos/91vrvd/Coda/releases/latest';
+const RELEASE_API_URL = 'https://api.github.com/repos/91vrvd/Coda-CrossPlatform/releases/latest';
 
 function norm(s) {
   return String(s || '')
@@ -518,7 +518,7 @@ export async function checkAppUpdateAndroid(currentVersion = APP_VERSION, github
       tagName: tag,
       name: String(data?.name || tag),
       notes: String(data?.body || ''),
-      htmlUrl: data?.html_url || 'https://github.com/91vrvd/Coda/releases',
+      htmlUrl: data?.html_url || 'https://github.com/91vrvd/Coda-CrossPlatform/releases',
       hasUpdate: Boolean(latestVersion && latestVersion !== currentVersion),
     };
   } catch (err) {

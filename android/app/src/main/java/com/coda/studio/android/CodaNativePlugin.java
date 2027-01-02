@@ -107,6 +107,14 @@ public class CodaNativePlugin extends Plugin {
             if (value != null) ev.put("value", value);
             notifyListeners("codaMediaControl", ev);
         });
+        CinemaWebViewActivity.setEventListener((type, payload) -> {
+            JSObject ev = new JSObject();
+            ev.put("type", type);
+            if (payload != null) {
+                ev.put("payload", toCapacitorObject(payload));
+            }
+            notifyListeners("codaCinemaEvent", ev);
+        });
         if (!volumeReceiverRegistered) {
             try {
                 ContextCompat.registerReceiver(
@@ -123,6 +131,7 @@ public class CodaNativePlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         CodaMediaForegroundService.setControlListener(null);
+        CinemaWebViewActivity.setEventListener(null);
         if (volumeReceiverRegistered) {
             try { getContext().unregisterReceiver(volumeReceiver); } catch (Exception ignored) {}
             volumeReceiverRegistered = false;
@@ -668,6 +677,57 @@ public class CodaNativePlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("ok", ok);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openCinema(PluginCall call) {
+        String url = CinemaWebViewActivity.normalizeCinemaUrl(call.getString("url", CinemaWebViewActivity.DEFAULT_CINEMA_URL));
+        String theme = call.getString("theme", "dark");
+        boolean isTv = Boolean.TRUE.equals(call.getBoolean("isTv", MainActivity.tvModeActive));
+        try {
+            Intent intent = new Intent(getContext(), CinemaWebViewActivity.class);
+            intent.putExtra(CinemaWebViewActivity.EXTRA_URL, url);
+            intent.putExtra(CinemaWebViewActivity.EXTRA_THEME, theme);
+            intent.putExtra(CinemaWebViewActivity.EXTRA_IS_TV, isTv);
+            if (getActivity() != null) {
+                getActivity().startActivity(intent);
+            } else {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(intent);
+            }
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            ret.put("url", url);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Failed to open 7obo Cinema: " + e.getMessage(), e);
+        }
+    }
+
+    @PluginMethod
+    public void closeCinema(PluginCall call) {
+        CinemaWebViewActivity.closeActiveIfOpen();
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void clearCinemaData(PluginCall call) {
+        CinemaWebViewActivity.closeActiveIfOpen();
+        if (getActivity() != null) {
+            getActivity().runOnUiThread(() -> {
+                CinemaWebViewActivity.clearCinemaWebData(getContext());
+                JSObject ret = new JSObject();
+                ret.put("ok", true);
+                call.resolve(ret);
+            });
+        } else {
+            CinemaWebViewActivity.clearCinemaWebData(getContext());
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            call.resolve(ret);
+        }
     }
 
     @PluginMethod

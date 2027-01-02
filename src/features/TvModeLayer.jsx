@@ -22,6 +22,11 @@ import {
 } from './tvSpatialNav.js';
 import FoliaLyricsStage from './FoliaLyricsStage.jsx';
 import { getPlaybackModeMeta, nextPlaybackMode, savePersistedPlaybackMode } from './playbackModeEngine.js';
+import {
+  CINEMA_PREF_CHANGED_EVENT,
+  isCinemaEntryEnabled,
+  openCodaCinema,
+} from './cinemaBridge.js';
 
 function formatClock(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -32,6 +37,7 @@ function formatClock(sec) {
 
 export default function TvModeLayer() {
   const [platform, setPlatform] = useState(() => detectPlatform());
+  const [cinemaEnabled, setCinemaEnabled] = useState(() => isCinemaEntryEnabled());
   const [stageOpen, setStageOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [inputPanelOpen, setInputPanelOpen] = useState(false);
@@ -79,11 +85,14 @@ export default function TvModeLayer() {
   // Sync TV mode state when resized or toggled manually
   useEffect(() => {
     const refresh = () => setPlatform(detectPlatform());
+    const refreshCinema = () => setCinemaEnabled(isCinemaEntryEnabled());
     window.addEventListener(TV_MODE_CHANGED_EVENT, refresh);
     window.addEventListener('resize', refresh);
+    window.addEventListener(CINEMA_PREF_CHANGED_EVENT, refreshCinema);
     return () => {
       window.removeEventListener(TV_MODE_CHANGED_EVENT, refresh);
       window.removeEventListener('resize', refresh);
+      window.removeEventListener(CINEMA_PREF_CHANGED_EVENT, refreshCinema);
     };
   }, []);
 
@@ -446,6 +455,11 @@ export default function TvModeLayer() {
           <button type="button" className="coda-tv-rail-btn" onClick={() => setStageOpen(true)}>
             <span>✨</span><span>Folia 大屏</span>
           </button>
+          {cinemaEnabled ? (
+            <button type="button" className="coda-tv-rail-btn" onClick={() => void openCodaCinema({ isTv: true })}>
+              <span>🎬</span><span>7obo 影视</span>
+            </button>
+          ) : null}
           <button type="button" className="coda-tv-rail-btn" onClick={() => setSetupOpen(true)}>
             <span>📱</span><span>扫码遥控</span>
           </button>

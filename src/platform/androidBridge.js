@@ -922,6 +922,38 @@ export function installAndroidBridgeIfNeeded() {
     },
     fetchAnnouncement: () => fetchAnnouncementAndroid(APP_VERSION),
     checkAppUpdate: () => checkAppUpdateAndroid(APP_VERSION, store.githubToken),
+    openCinema: async (options = {}) => {
+      const url = options?.url || 'https://vrvd.cc.cd/';
+      if (isAndroidNative()) {
+        return await CodaNative.openCinema({
+          url,
+          theme: options?.theme || 'dark',
+          isTv: Boolean(options?.isTv),
+        });
+      }
+      return { ok: true, fallbackWeb: true, url };
+    },
+    closeCinema: async () => {
+      if (isAndroidNative()) {
+        return await CodaNative.closeCinema();
+      }
+      return { ok: true };
+    },
+    reloadCinema: async () => ({ ok: true }),
+    clearCinemaData: async () => {
+      if (isAndroidNative()) {
+        return await CodaNative.clearCinemaData();
+      }
+      return { ok: true };
+    },
+    onCinemaEvent: (cb) => {
+      if (!isAndroidNative() || typeof cb !== 'function') return () => {};
+      let handle = null;
+      CodaNative.addListener('codaCinemaEvent', (ev) => {
+        try { cb(ev); } catch { /* ignore */ }
+      }).then((h) => { handle = h; }).catch(() => {});
+      return () => { try { handle?.remove?.(); } catch { /* ignore */ } };
+    },
     openExternal: async (url) => {
       if (!/^https?:\/\//i.test(String(url || ''))) return false;
       if (isAndroidNative()) {

@@ -14,6 +14,14 @@ import {
   detectPlatform,
   setTvModeOverride,
 } from '../platform/detect.js';
+import {
+  CINEMA_DEFAULT_URL,
+  CINEMA_PREF_CHANGED_EVENT,
+  clearCodaCinemaData,
+  isCinemaEntryEnabled,
+  openCodaCinema,
+  setCinemaEntryEnabled,
+} from './cinemaBridge.js';
 
 export const SETTINGS_GROUPS = [
   {
@@ -47,8 +55,9 @@ export const SETTINGS_GROUPS = [
   },
   {
     id: 'control',
-    title: '控制、大屏与同步',
+    title: '影视、大屏与同步',
     items: [
+      { id: 'cinema', label: '7obo 影视（在线版）', icon: '🎬', keywords: '7obo 影视 电影 电视剧 综艺 动漫 弹幕 全屏 倍速 vrvd 在线 配对 登录' },
       { id: 'sync', label: '同步、备份与一起听', icon: '🔄', keywords: '局域网 同步 备份 codabackup 一起听 房间' },
       { id: 'tv', label: 'TV 大屏与手机遥控', icon: '📡', keywords: 'TV 电视 遥控 扫码 输入 键盘 大屏' },
       { id: 'keys', label: '快捷键', icon: '⌨️', keywords: '快捷键 全局 媒体键', desktopOnly: true },
@@ -533,6 +542,92 @@ export function TvSettingsPane({ cardStyle, onToast }) {
         ) : companion.error ? (
           <div style={{ fontSize: 12.5, color: '#f59e0b', lineHeight: 1.5 }}>{companion.error}</div>
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function CinemaSettingsPane({ cardStyle, onToast }) {
+  const [entryEnabled, setEntryEnabled] = useState(() => isCinemaEntryEnabled());
+  const [clearing, setClearing] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setEntryEnabled(isCinemaEntryEnabled());
+    window.addEventListener(CINEMA_PREF_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(CINEMA_PREF_CHANGED_EVENT, sync);
+  }, []);
+
+  const toggleEntry = () => {
+    const next = setCinemaEntryEnabled(!entryEnabled);
+    setEntryEnabled(next);
+    onToast?.(next ? '已在导航栏显示 7obo 影视入口' : '已隐藏导航栏 7obo 影视入口（仍可在此打开）');
+  };
+
+  const handleClear = async () => {
+    if (clearing) return;
+    setClearing(true);
+    try {
+      await clearCodaCinemaData();
+      onToast?.('已清空 7obo 影视本地缓存与网页登录态');
+    } catch (err) {
+      onToast?.(`清理失败：${err?.message || err}`);
+    } finally {
+      setClearing(false);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 780 }}>
+      <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div>
+            <div style={{ fontWeight: 800, fontSize: 16 }}>7obo 影视（在线版 · vrvd.cc.cd）</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-sec)', marginTop: 4, lineHeight: 1.55 }}>
+              直连在线版 7obo 影视（支持六位码登录与跨端 120 秒配对、全屏横屏播放、长按 2× 倍速、进度条缩略图预览与 6 平台弹幕聚合）。进入影视或开始播放时将自动暂停音乐。
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>在导航栏显示 7obo 影视入口</div>
+            <div style={{ fontSize: 12, color: 'var(--text-sec)', marginTop: 2 }}>
+              作用于 Windows 侧栏 / 顶栏、Android 底部导航栏与 Android TV 客厅左侧导航栏
+            </div>
+          </div>
+          <button type="button" className={`ios-switch ${entryEnabled ? 'on' : ''}`} onClick={toggleEntry} />
+        </div>
+
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', paddingTop: 4 }}>
+          <button type="button" className="btn btn-primary" onClick={() => void openCodaCinema()}>
+            🎬 立即打开 7obo 影视
+          </button>
+          <button type="button" className="btn" disabled={clearing} onClick={() => void handleClear()}>
+            {clearing ? '正在清理…' : '清理影视缓存与登录态'}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              if (window.codaAPI?.openExternal) {
+                void window.codaAPI.openExternal(CINEMA_DEFAULT_URL);
+              } else {
+                window.open(CINEMA_DEFAULT_URL, '_blank', 'noopener,noreferrer');
+              }
+            }}
+          >
+            在系统浏览器打开
+          </button>
+        </div>
+      </div>
+
+      <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ fontWeight: 700, fontSize: 14 }}>纯在线热更新与合规说明</div>
+        <div style={{ fontSize: 12.5, color: 'var(--text-sec)', lineHeight: 1.6 }}>
+          • 客户端不内置任何离线影视资源包、也不为未登录新设备预填播放源；首次使用请自行在网页中配置播放源，或使用六位码 / 配对码同步你的个人配置。
+          <br />
+          • 后续影视界面、播放器、弹幕源与线路策略更新由服务器实时发布，无需重新安装 Coda 安装包。
+        </div>
       </div>
     </div>
   );
