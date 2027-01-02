@@ -37,7 +37,7 @@ Android 8.0+（API 26–34）<br>
 </tr>
 </table>
 
-<sub>累计下载 579 · Windows 275 · Android 304 · 每日更新</sub>
+<sub>累计下载 620 · Windows 290 · Android 330 · 每日更新</sub>
 <!-- DOWNLOADS:END -->
 
 > 需要 iPhone / iPad / macOS 原生版？请前往 Apple 端独立仓库：[91vrvd/Coda](https://github.com/91vrvd/Coda)
