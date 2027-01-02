@@ -37,7 +37,7 @@ Android 8.0+ (API 26–34)<br>
 </tr>
 </table>
 
-<sub>Total downloads 620 · Windows 290 · Android 330 · Updated daily</sub>
+<sub>Total downloads 677 · Windows 336 · Android 341 · Updated daily</sub>
 <!-- DOWNLOADS:END -->
 
 > Looking for the native iPhone / iPad / macOS app? Visit the standalone Apple repository: [91vrvd/Coda](https://github.com/91vrvd/Coda)
